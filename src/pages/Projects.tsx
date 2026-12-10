@@ -5,7 +5,7 @@ import {
   Badge, Button, DateInput, Drawer, Field, OXSelect, Select, Table, TextArea, TextInput, ui, useToast,
 } from '../components';
 import { PROJECTS, TYPE_LABEL, TYPE_SHORT, FILES_B20253, FILE_CATEGORIES, HISTORY_B20253, type DummyProject, type ProjectType } from '../dummy/projects';
-import { REGIMES, compareExcelRegime, regimeTitle } from '../domain/regimes';
+import { PRE_REGULATION_LABEL, REGIMES, compareExcelRegime, regimeTitle } from '../domain/regimes';
 import { ProgressTab } from './Progress';
 
 const TYPE_COLOR: Record<ProjectType, string> = { A: 'var(--type-a)', B: 'var(--type-b)', C: 'var(--type-c)' };
@@ -69,7 +69,7 @@ export function Projects() {
               <div className={s.itemTitle}>{p.title}</div>
               <div className={s.itemMeta}>
                 <span>연구책임자 {p.pi}</span>
-                <span>{seg === '진행현황' ? `${p.nextStep} ${p.nextDue ?? ''}` : p.regime ? REGIMES[p.regime].label : '판별 제외(수탁)'}</span>
+                <span>{seg === '진행현황' ? `${p.nextStep} ${p.nextDue ?? ''}` : p.regime ? REGIMES[p.regime].label : p.regimeStatus === 'pre' ? PRE_REGULATION_LABEL : '판별 제외(수탁)'}</span>
               </div>
             </Link>
           ))}
@@ -94,7 +94,7 @@ function Detail({ p }: { p: DummyProject }) {
         <div className={s.badges}>
           <span className={s.idBadge} style={{ background: TYPE_COLOR[p.type] }}>{p.id}</span>
           <Badge tone="neutral">{TYPE_LABEL[p.type]}</Badge>
-          {reg ? <Badge tone="done">{reg.label}</Badge> : <Badge tone="conditional">판별 제외</Badge>}
+          {reg ? <Badge tone="done">{reg.label}</Badge> : <Badge tone="conditional">{p.regimeStatus === 'pre' ? '규정 시행 전' : '판별 제외'}</Badge>}
         </div>
         <h1 className={s.h1}>{p.title}</h1>
         <div className={s.info}>
@@ -106,7 +106,7 @@ function Detail({ p }: { p: DummyProject }) {
         <div className={s.regBox}>
           <div>
             <div className={s.regLabel}>적용 규정</div>
-            <div className={s.regVal}>{p.regime ? regimeTitle(p.regime) : '수탁연구 / 발주처 계약조건 (제27조)'}</div>
+            <div className={s.regVal}>{p.regime ? regimeTitle(p.regime) : p.regimeStatus === 'pre' ? PRE_REGULATION_LABEL : '수탁연구 / 발주처 계약조건 (제27조)'}</div>
           </div>
           <div>
             <div className={s.regLabel}>판단 근거</div>
@@ -198,7 +198,7 @@ function ItemsTab({ p }: { p: DummyProject }) {
         <Field label="연구기간(최초)"><TextInput defaultValue={p.period} placeholder={P.period} /></Field>
         <Field label="연구기간(최종)"><TextInput defaultValue={p.period} placeholder={P.period} /></Field>
         <Field label="연구비(원)" hint={`${won(p.budget)}원`}><TextInput inputMode="numeric" defaultValue={String(p.budget)} placeholder={P.money} /></Field>
-        <Field label="적용 규정" auto><TextInput readOnly value={p.regime ? regimeTitle(p.regime) : '판별 제외(수탁연구)'} /></Field>
+        <Field label="적용 규정" auto><TextInput readOnly value={p.regime ? regimeTitle(p.regime) : p.regimeStatus === 'pre' ? PRE_REGULATION_LABEL : '판별 제외(수탁연구)'} /></Field>
       </Section>
       <Section title="심의" color="var(--green)">
         <Field label="심의명"><Select options={['심의O', '심의X']} defaultValue={p.reviewName} /></Field>

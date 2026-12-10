@@ -15,13 +15,13 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import ExcelJS from 'exceljs';
 import {
-  ALIO_FIELDS, BLOCKED_SHEETS, COMMITTEE_SHEETS, EVAL_PUBLISH_FIELDS, PROJECT_SHEET_FIELDS, RESEARCH_SHEETS,
-  SCORE_FIELDS, TRUST_SHEET_FIELDS, normHeader,
+  ALIO_FIELDS, BLOCKED_SHEETS, COMMITTEE_SHEETS, EVAL_PUBLISH_FIELDS, LEGACY_19_25_FIELDS, LEGACY_TO20_FIELDS,
+  PREDECESSOR_ADD_TITLES, PREDECESSOR_FIELDS, PROJECT_SHEET_FIELDS, RESEARCH_SHEETS, SCORE_FIELDS, TRUST_SHEET_FIELDS, normHeader,
 } from '../src/excel/mapping';
 import {
   formatPeriod, normalizeReviewNo, parseDate, parseMoney, parsePeriod, parseYm, todayISO,
 } from '../src/domain/fields';
-import { REGIMES, compareExcelRegime, determineRegime } from '../src/domain/regimes';
+import { REGIMES, compareExcelRegime, determineRegime, regimeResultLabel } from '../src/domain/regimes';
 import type { ProjectInput, ProjectType } from '../src/domain/types';
 
 /* ---------------- 인자 ---------------- */
@@ -304,6 +304,66 @@ async function loadResearch(file: string) {
     sheetCounts.push({ 파일: '연구관리현황', 시트: sheet, 데이터행: rows.length, 처리: '이관 (보조, 관리번호 병합)', 결과: `병합 ${merged}건 / 빈 양식 행 ${blank}건 제외` });
   }
 
+  // 2-1) 원장에 없는 과거 위탁과제 (2026.11.13. 결정: 19~25 우선, ~20(위탁) 보완)
+  const legacySources: [string, Record<string, string>][] = [['19~25', LEGACY_19_25_FIELDS], ['~20(위탁)', LEGACY_TO20_FIELDS]];
+  const legacyCreated = new Map<string, string[]>(); // 관리번호 → 출처 시트
+  for (const [sheet, fields] of legacySources) {
+    const ws = wb.getWorksheet(sheet);
+    if (!ws) continue;
+    used.add(sheet);
+    const rows = readSheet(ws);
+    let created = 0, supplemented = 0, skipped = 0;
+    for (const r of rows) {
+      const id = text(r.get('관리번호'));
+      if (!ID_RE.test(id)) continue;
+      if (projects.has(id) && !legacyCreated.has(id)) { skipped++; continue; } // 원장 과제는 원장 기준
+      const isNew = !projects.has(id);
+      if (isNew) { projects.set(id, { type: id[0] as ProjectType }); baseSheetOf.set(id, sheet); legacyCreated.set(id, []); created++; } else supplemented++;
+      legacyCreated.get(id)!.push(sheet);
+      for (const [header, field] of Object.entries(fields)) {
+        if (!r.has(header) || field === 'id') continue;
+        if (field === 'review.no' && /^심의\s*[OX]$/i.test(text(r.get(header)))) { if (isNew) setPath(projects.get(id)!, 'reviewName', text(r.get(header)).replace(/\s/g, '')); continue; }
+        const val = convert(field, r.get(header), { id, sheet, rowNo: r.rowNo });
+        if (val === undefined) continue;
+        if (isNew) setPath(projects.get(id)!, field, val);
+        else mergeSecondary(id, field, val, sheet, baseSheetOf.get(id)!);
+      }
+    }
+    sheetCounts.push({ 파일: '연구관리현황', 시트: sheet, 데이터행: rows.length, 처리: '이관 (원장 외 과거 과제)', 결과: `신규 ${created}건 / 보완 ${supplemented}건 / 원장 과제 ${skipped}건 제외` });
+  }
+  for (const [id, sheets] of legacyCreated) {
+    const d = projects.get(id)!;
+    const period = parsePeriod(String(d.periodFinal ?? ''));
+    if (period) { d.startDate ??= period.start; if (!/^\d{4}-\d{2}-\d{2}$/.test(String(d.endDate ?? ''))) d.endDate = period.end; }
+    note(id, `원장 외 시트에서 이관(${sheets.join(', ')})`);
+  }
+
+  // 2-2) 전임자 시트 지정 과제 신규 생성 (관리번호 신규 부여)
+  const prevSheet = wb.worksheets.find((w) => w.name.startsWith('전임자'));
+  if (prevSheet) {
+    for (const r of readSheet(prevSheet)) {
+      const title = text(r.get('연구과제명'));
+      if (!PREDECESSOR_ADD_TITLES.some((t) => title.replace(/\s/g, '') === t.replace(/\s/g, ''))) continue;
+      const year = Number(text(r.get('연도'))) || 0;
+      const type: ProjectType = text(r.get('연구수행유형')).includes('수탁') ? 'C' : text(r.get('연구수행유형')).includes('내부') ? 'A' : 'B';
+      const maxSeq = [...projects.keys()].filter((k) => k.startsWith(`${type}-${year}-`)).reduce((m, k) => Math.max(m, Number(k.split('-')[2])), 0);
+      const id = `${type}-${year}-${maxSeq + 1}`;
+      const doc: Doc = { type, seq: maxSeq + 1 };
+      for (const [header, field] of Object.entries(PREDECESSOR_FIELDS)) {
+        if (!r.has(header)) continue;
+        const val = convert(field, r.get(header), { id, sheet: prevSheet.name, rowNo: r.rowNo });
+        if (val !== undefined) setPath(doc, field, val);
+      }
+      const period = parsePeriod(String(doc.periodFinal ?? ''));
+      if (period) { doc.startDate = period.start; doc.endDate = period.end; }
+      projects.set(id, doc);
+      baseSheetOf.set(id, prevSheet.name);
+      note(id, `전임자 시트(${r.rowNo}행)에서 이관, 관리번호 신규 부여 / 확인 필요`);
+      flag(id, 'id', `관리번호 ${id} 신규 부여 (전임자 시트 ${r.rowNo}행) / 확인 필요`);
+      checks.push({ 구분: '관리번호 신규 부여', 대상: id, 시트: prevSheet.name, 행: String(r.rowNo), 내용: `${title} → ${id} (${year}년 ${type} 마지막 연번 ${maxSeq} + 1)`, 조치: '확인 필요' });
+    }
+  }
+
   // 3) 알리오공시 — 연도+연구과제명으로 대응
   const alioWs = wb.getWorksheet(RESEARCH_SHEETS.alio);
   if (alioWs) {
@@ -543,6 +603,7 @@ async function main() {
     };
     const reg = determineRegime(input, meetingDates);
     const ex = excelRegime.get(id)?.value ?? null;
+    if (reg.status === 'pre') checks.push({ 구분: '규정 시행 전 과제', 대상: id, 시트: '-', 행: '', 내용: reg.basis, 조치: '기한 산정·진행 현황 집계 제외' });
     if (reg.status === 'unknown') checks.push({ 구분: '적용 규정 판별 불가', 대상: id, 시트: '-', 행: '', 내용: reg.basis, 조치: '연구기간 확인 필요' });
     const cmp = compareExcelRegime(reg.regime, ex);
     // 판별 결과 사용 (2026.11.13. 승인), 엑셀 표기는 legacyNote 기록
@@ -564,7 +625,7 @@ async function main() {
     if (reviewFlags.has(id)) d.reviewFlags = reviewFlags.get(id);
     summary.push({
       관리번호: id, 유형: d.type, 연구과제명: d.title, 연구기간: d.periodFinal ?? d.periodInitial ?? '', 연구종료일: d.endDate ?? '',
-      심의승인번호: getPath(d, 'review.no') ?? '', 판별규정: reg.regime ? REGIMES[reg.regime].label : reg.status === 'excluded' ? '판별 제외(수탁)' : '판별 불가',
+      심의승인번호: getPath(d, 'review.no') ?? '', 판별규정: regimeResultLabel(reg),
       판별근거: reg.basis, 엑셀규정표기: ex ?? '', legacyNote건수: legacyNotes.get(id)?.length ?? 0,
     });
   }
@@ -589,9 +650,20 @@ async function main() {
   }, null, 2));
 
   const byType = (t: string) => [...projects.values()].filter((d) => d.type === t).length;
+  // 규정 구간별 × 유형별 건수
+  const byRegime = new Map<string, Record<string, number>>();
+  for (const r of summary) {
+    const k = String(r.판별규정);
+    const row = byRegime.get(k) ?? { A: 0, B: 0, C: 0 };
+    row[String(r.유형)]++;
+    byRegime.set(k, row);
+  }
+  const regimeRows = [...byRegime].map(([k, v]) => ({ 적용규정: k, 내부: v.A, 위탁: v.B, 수탁: v.C, 계: v.A + v.B + v.C }));
+  writeFileSync(join(out, '09_규정구간별_건수.csv'), csv(regimeRows));
   console.log(`과제 ${projects.size}건 (내부 ${byType('A')} / 위탁 ${byType('B')} / 수탁 ${byType('C')})`);
   console.log(`불일치 ${mismatches.length}건 (보충 ${mismatches.filter((m) => m.처리 === '빈 칸 보충').length}건) / 확인 필요 ${checks.length}건`);
   console.log(`위원회: ${cmtSummary.map((c) => `${c.위원회} ${c.구분} ${c.건수}`).join(' / ')}`);
+  regimeRows.forEach((r) => console.log(`  ${r.적용규정}: ${r.계}건 (내부 ${r.내부} / 위탁 ${r.위탁} / 수탁 ${r.수탁})`));
   console.log(`결과: ${out}`);
 }
 

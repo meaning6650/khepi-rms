@@ -143,3 +143,76 @@ export const COMMITTEE_SHEETS = {
 
 /** 인적정보 시트 — 정보보안 확인 전 이관 금지, 발견 시 읽지 않고 경고 */
 export const BLOCKED_SHEETS = ['인적정보(IRB)', '인적정보(연심)', '(참고) 위원 생년월일'];
+
+/* ---------- 원장 외 시트 (2026.11.13. 결정: 원장에 없는 과거 위탁과제 생성용) ---------- */
+
+/** 19~25 — 우선 사용 */
+export const LEGACY_19_25_FIELDS: Record<string, string> = {
+  관리번호: 'id',
+  연도: 'year',
+  연번: 'seq',
+  심의명: 'reviewName',
+  '연구심의결과(최초)': 'review.result',
+  연구심의번호: 'review.no',
+  연구과제명: 'title',
+  연구기관: 'org',
+  연구책임자: 'pi',
+  담당부서: 'dept',
+  담당부서장: 'deptHead',
+  담당자: 'manager',
+  연구기간: 'periodFinal',
+  연구시작일: 'startDate',
+  연구종료일: 'endDate',
+  연구예산: 'budget',
+  집행금액: 'spent',
+  계약방식: 'contract.method',
+  계약근거: 'contract.basis',
+  연구목적: 'purpose',
+  정책활용: 'legacyExtra.정책활용',
+  활용결과: 'legacyExtra.활용결과',
+};
+
+/** ~20(위탁) — 보완 (19~25 빈 칸 보충, 상이 시 legacyNote) */
+export const LEGACY_TO20_FIELDS: Record<string, string> = {
+  관리번호: 'id',
+  연도: 'year',
+  연번: 'seq',
+  심의명: 'reviewName',
+  '연구심의결과(최초)': 'review.result',
+  연구심의번호: 'review.no',
+  연구과제명: 'title',
+  연구기관: 'org',
+  '대표자(연구책임자)': 'pi',
+  담당부서: 'dept',
+  연구기간: 'periodFinal',
+  '예산(원)': 'budget',
+  계약형태: 'contract.method',
+  연구목적: 'purpose',
+  계약공람여부: 'contract.notice',
+  착수보고서제출여부: 'reports.kickoff',
+  중간보고서제출여부: 'reports.interim',
+  최종보고서제출여부: 'finalReport.status',
+  최종보고서제출일: 'finalReport.submittedAt',
+  '사유발생일(공문온날)': 'alio.eventDate',
+  알리오공시등록일: 'alio.postedAt',
+  홈페이지등록일: 'publication.homepageRegisteredAt',
+  PRISM등록일: 'legacyExtra.PRISM등록일',
+  '결과보고회(일시/장소)': 'legacyExtra.결과보고회',
+  '정책반영유무(연구활용결과보고서확인)': 'legacyExtra.정책반영유무',
+};
+
+/** 전임자 시트 — 지정 과제만 신규 생성 */
+export const PREDECESSOR_FIELDS: Record<string, string> = {
+  연도: 'year',
+  연구과제명: 'title',
+  연구기관: 'org',
+  '대표자(연구책임자)': 'pi',
+  연구기간: 'periodFinal',
+  개발원추진부서: 'dept',
+  '예산(원)': 'budget',
+  '연구기관선정방식(위탁만)': 'contract.method',
+  연구과제심의결과: 'review.result',
+};
+
+/** 전임자 시트에서 과제로 추가할 과제명 (2026.11.13. 결정) */
+export const PREDECESSOR_ADD_TITLES = ['보건교육사 국가자격 실태조사'];

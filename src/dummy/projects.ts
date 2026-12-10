@@ -17,6 +17,8 @@ export type DummyProject = {
   endDate: string;
   budget: number;
   regime: RegimeKey | null;
+  /** 'pre' = 규정 시행 전 과제 (2019.4.18. 이전 시작, 기한 미적용) */
+  regimeStatus?: 'pre';
   regimeBasis: string;
   excelRegime?: string;
   reviewNo?: string;
@@ -68,6 +70,11 @@ export const PROJECTS: DummyProject[] = [
     budget: 35000000, regime: 'R2022', regimeBasis: '심의 승인 2022.11. / 2022.7.15. 이후 심의 승인 과제 해당',
     reviewNo: '2211-02', reviewYm: '2022.11.', reviewResult: '승인',
     nextStep: '-', nextStatus: '전 단계 완료', nextTone: 'done',
+  },
+  {
+    id: 'B-2018-2', type: 'B', title: '건강생활실천 지역사회 연계 모형 개발 (견본)', reviewName: '심의O',
+    dept: '건강증진연구소', org: '아자대학교 산학협력단', pi: '송가람', period: '2018.05.14.~2018.11.30.', endDate: '2018.11.30.',
+    budget: 30000000, regime: null, regimeStatus: 'pre', regimeBasis: '연구시작일 2018.05.14. / 2019.4.18. 규정 제정 전 시작 과제 / 기한 미적용',
   },
   {
     id: 'A-2021-2', type: 'A', title: '건강생활실천 인식도 조사', reviewName: '심의O',

@@ -237,7 +237,21 @@ const D2020 = '2020-08-12';
 export type RegimeResult =
   | { status: 'ok'; regime: RegimeKey; basis: string; by: 'override' | 'endDate' | 'review' | 'startDate' }
   | { status: 'excluded'; regime: null; basis: string }   // 수탁연구
+  | { status: 'pre'; regime: null; basis: string }        // 규정 시행 전 (2019.4.18. 이전 시작) — 기한 미적용
   | { status: 'unknown'; regime: null; basis: string };   // 판별 불가
+
+/** 연구관리규정 제정일 — 이전 시작 과제는 규정 시행 전 (2026.11.13. 결정) */
+export const D_ENACT = '2019-04-18';
+export const PRE_REGULATION_LABEL = '규정 시행 전 (2019.4.18. 이전 시작)';
+export const PRE_REGULATION_NOTICE = '규정 시행 전 과제 / 기한 미적용';
+
+/** 판별 결과 화면 표시 이름 */
+export function regimeResultLabel(r: RegimeResult): string {
+  if (r.status === 'ok') return REGIMES[r.regime].label;
+  if (r.status === 'excluded') return '판별 제외(수탁)';
+  if (r.status === 'pre') return PRE_REGULATION_LABEL;
+  return '판별 불가';
+}
 
 /**
  * 심의 승인일 산출
@@ -295,6 +309,9 @@ export function determineRegime(p: ProjectInput, meetingDates: string[] = []): R
     return { status: 'unknown', regime: null, basis: '연구기간 미입력 / 적용 규정 판별 불가' };
   }
   const by = 'startDate' as const;
+  if (base.iso < D_ENACT) {
+    return { status: 'pre', regime: null, basis: `${base.label} / ${formatDateShort(D_ENACT)} 규정 제정 전 ${base.noun} 과제 / 기한 미적용` };
+  }
   if (base.iso >= D2023) return { status: 'ok', regime: 'R2023', by, basis: `${base.label} / ${formatDateShort(D2023)} 이후 ${base.noun} 과제 해당` };
   if (base.iso >= D2022) return { status: 'ok', regime: 'R2022', by, basis: `${base.label} / ${formatDateShort(D2022)} 이후 ${base.noun} 과제 해당` };
   if (base.iso >= D2020) return { status: 'ok', regime: 'R2020', by, basis: `${base.label} / ${formatDateShort(D2020)} 이후 ${base.noun} 과제 해당` };

@@ -3,7 +3,9 @@ import {
   addMonths, ageOn, extractDate, formatDate, formatMoney, formatPeriod, normalizeReviewNo,
   parseBirth, parseDate, parseMoney, parsePeriod, reviewYmFromNo,
 } from './fields';
-import { REGIMES, compareExcelRegime, determineRegime, regimeFromLegacyLabel, regimeTitle, reviewApprovalDate } from './regimes';
+import {
+  PRE_REGULATION_LABEL, REGIMES, compareExcelRegime, determineRegime, regimeFromLegacyLabel, regimeResultLabel, regimeTitle, reviewApprovalDate,
+} from './regimes';
 import {
   COMMITTEE_EVAL_NOTE, REFERENCE_LABEL, checkEvaluation, committeeEvalNote, computeStages, referenceRecords, summarize, type StageResult,
 } from './stages';
@@ -163,6 +165,22 @@ describe('determineRegime', () => {
   });
   it('시작일 2020.8.12. 이전 → R2019', () => {
     expect(determineRegime({ type: 'A', startDate: '2020-03-02', endDate: '2020-11-30' }).regime).toBe('R2019');
+  });
+  it('시작일 2019.4.18. 당일 → R2019 / 전날 → 규정 시행 전', () => {
+    expect(determineRegime({ type: 'B', startDate: '2019-04-18', endDate: '2019-11-30' }).regime).toBe('R2019');
+    const r = determineRegime({ type: 'B', startDate: '2019-04-17', endDate: '2019-11-30' });
+    expect(r.status).toBe('pre');
+    expect(r.regime).toBeNull();
+    expect(regimeResultLabel(r)).toBe(PRE_REGULATION_LABEL);
+  });
+  it('시작일 없으면 심의일 기준으로 규정 시행 전 판정', () => {
+    const r = determineRegime({ type: 'B', reviewName: '심의O', review: { ym: '2018.06.' }, endDate: '2018-12-31' });
+    expect(r.status).toBe('pre');
+    expect(r.basis).toContain('심의 승인 2018.06.');
+  });
+  it('규정 시행 전 과제는 단계·기한 산정 없음', () => {
+    const r = determineRegime({ type: 'B', startDate: '2017-05-22', endDate: '2017-11-30' });
+    expect(computeStages({ type: 'B', startDate: '2017-05-22', endDate: '2017-11-30' }, r.regime, TODAY)).toEqual([]);
   });
   it('시작일 없으면 심의 승인일로 대체', () => {
     const r = determineRegime({ type: 'A', review: { ym: '2021.03.' }, endDate: '2021-12-31' });

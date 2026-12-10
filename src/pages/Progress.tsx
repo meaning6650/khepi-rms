@@ -1,4 +1,5 @@
 import s from './Progress.module.css';
+import { PRE_REGULATION_NOTICE } from '../domain/regimes';
 import { Badge, KindBadge, Table, ui, type BadgeTone } from '../components';
 import { STAGES_B20253, type DummyProject, type DummyStage } from '../dummy/projects';
 
@@ -11,6 +12,9 @@ const TONE_BADGE: Record<DummyStage['tone'], BadgeTone> = {
 
 /** 03 진행 프로세스 탭 — 2단계에서 stages.ts 계산값으로 대체 */
 export function ProgressTab({ p }: { p: DummyProject }) {
+  if (p.regimeStatus === 'pre') {
+    return <div className={ui.notice} style={{ marginTop: 16 }}>{PRE_REGULATION_NOTICE} / 2019.4.18. 연구관리규정 제정 전 시작 / 단계별 기한·이행 상태 산정 안 함</div>;
+  }
   if (p.type === 'C') {
     return <div className={`${ui.notice}`} style={{ marginTop: 16 }}>수탁연구 / 결과보고·최종보고는 발주처 계약조건 적용 (제27조) / 계약에 없는 사항은 개발원 규정 준용</div>;
   }
