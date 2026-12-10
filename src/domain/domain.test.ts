@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  checkReviewNoVsYm, normalizeEntry, reviewNoDisplay,
   addMonths, ageOn, extractDate, formatDate, formatMoney, formatPeriod, normalizeReviewNo,
   parseBirth, parseDate, parseMoney, parsePeriod, reviewYmFromNo,
 } from './fields';
@@ -381,5 +382,51 @@ describe('규정 표시 이름 (내부 키 유지)', () => {
     expect(regimeFromLegacyLabel('2019년도 규정')).toBe('R2019');
     expect(regimeFromLegacyLabel('2023.5.12. 개정 (제174호)')).toBe('R2023');
     expect(regimeFromLegacyLabel('기타')).toBeNull();
+  });
+});
+
+describe('입력칸 자동 정리 (2026.12.10. 요청 예시)', () => {
+  it.each(['2025.4.7.', '2025.4.7', '20250407', '2025-4-7', '25.4.7'])('단일 날짜 %s → 2025.04.07.', (v) => {
+    expect(normalizeEntry('date', v)).toMatchObject({ status: 'ok', value: '2025.04.07.' });
+  });
+  it.each(['2025040720251106', '20250407-20251106', '2025.4.7~2025.11.6'])('기간 %s → 2025.04.07.~2025.11.06.', (v) => {
+    expect(normalizeEntry('period', v)).toMatchObject({ status: 'ok', value: '2025.04.07.~2025.11.06.' });
+  });
+  it.each(['202612', '2026.12', '2026-12'])('연월 %s → 2026.12.', (v) => {
+    expect(normalizeEntry('ym', v)).toMatchObject({ status: 'ok', value: '2026.12.' });
+  });
+  it('이미 정리된 값은 changed false (토스트 안 띄움)', () => {
+    expect(normalizeEntry('date', '2025.04.07.')).toEqual({ status: 'ok', value: '2025.04.07.', changed: false });
+  });
+  it('없는 날짜 → 변환 안 함 + 경고', () => {
+    expect(normalizeEntry('date', '2025.02.30.')).toEqual({ status: 'invalid', value: '2025.02.30.', message: '없는 날짜 / 확인 필요' });
+  });
+  it('시작일 > 종료일 → 변환 안 함 + 경고', () => {
+    expect(normalizeEntry('period', '20251106-20250407')).toEqual({ status: 'invalid', value: '20251106-20250407', message: '시작일이 종료일보다 늦음 / 확인 필요' });
+  });
+  it('기간 안 없는 날짜 → 경고', () => {
+    expect(normalizeEntry('period', '2025.02.30.~2025.11.06.')).toMatchObject({ status: 'invalid', message: '없는 날짜 / 확인 필요 (시작일)' });
+  });
+  it('없는 월·형식 오류 → 경고', () => {
+    expect(normalizeEntry('ym', '202613')).toMatchObject({ status: 'invalid', message: '없는 월 / 확인 필요' });
+    expect(normalizeEntry('date', '해당없음')).toMatchObject({ status: 'invalid', message: '날짜 형식 아님 / 예: 20251010' });
+  });
+  it('빈 칸은 그대로', () => expect(normalizeEntry('date', '  ')).toEqual({ status: 'empty', value: '' }));
+});
+
+describe('심의승인번호 ↔ 개최연월 검증', () => {
+  it('일치하면 경고 없음', () => expect(checkReviewNoVsYm('2503-04', '2025.03.')).toBeNull());
+  it('불일치 경고', () => expect(checkReviewNoVsYm('2503-04', '2025.04.')).toBe('심의승인번호와 개최연월 불일치 / 확인 필요'));
+  it('한쪽이 비면 검사 안 함', () => {
+    expect(checkReviewNoVsYm('', '2025.04.')).toBeNull();
+    expect(checkReviewNoVsYm('2503-04', '')).toBeNull();
+  });
+});
+
+describe('심의승인번호 표시', () => {
+  it('"X" → 심의 미실시 (저장값 원문 유지)', () => {
+    expect(reviewNoDisplay('X')).toBe('심의 미실시');
+    expect(reviewNoDisplay(' x ')).toBe('심의 미실시');
+    expect(reviewNoDisplay('2503-04')).toBe('2503-04');
   });
 });

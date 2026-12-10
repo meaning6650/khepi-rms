@@ -106,7 +106,7 @@ export function parsePeriod(input: string | null | undefined): Period | null {
   if (!input) return null;
   const s = input.trim();
   let parts: string[] | null = null;
-  const compact = /^(\d{8})\s*[-~–]\s*(\d{8})$/.exec(s);
+  const compact = /^(\d{8})\s*[-~–]?\s*(\d{8})$/.exec(s); // 20250407-20251106 또는 2025040720251106
   if (compact) parts = [compact[1], compact[2]];
   else if (/[~～–]/.test(s)) parts = s.split(/\s*[~～–]\s*/);
   else {
@@ -255,3 +255,80 @@ export const PLACEHOLDER = {
   money: '(작성 필요) 예: 50000000',
   text: '(작성 필요)',
 } as const;
+
+/* ---------- 입력칸 자동 정리 (입력칸에서 벗어날 때, 2026.12.10.) ---------- */
+
+export type EntryKind = 'date' | 'period' | 'ym';
+
+export type EntryResult =
+  | { status: 'empty'; value: '' }
+  | { status: 'ok'; value: string; changed: boolean }
+  | { status: 'invalid'; value: string; message: string };
+
+/** 연월 표시 "2026.12." */
+export function formatYm(ym: { y: number; m: number }): string {
+  return `${ym.y}.${String(ym.m).padStart(2, '0')}.`;
+}
+
+const DATE_LIKE = /^(\d{8}|\d{2,4}\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2}\.?)$/;
+
+function dateIssue(part: string): string {
+  return DATE_LIKE.test(part.trim()) ? '없는 날짜 / 확인 필요' : '날짜 형식 아님 / 예: 20251010';
+}
+
+/**
+ * 입력값 정리: 단일 날짜 → "2025.04.07." / 기간 → "2025.04.07.~2025.11.06." / 연월 → "2026.12."
+ * 없는 날짜·시작일 > 종료일·형식 오류는 변환하지 않고 원문 유지 + 경고 문구
+ */
+export function normalizeEntry(kind: EntryKind, raw: string | null | undefined): EntryResult {
+  const input = (raw ?? '').trim();
+  if (!input) return { status: 'empty', value: '' };
+
+  if (kind === 'date') {
+    const iso = parseDate(input);
+    if (!iso) return { status: 'invalid', value: input, message: dateIssue(input) };
+    const value = formatDate(iso);
+    return { status: 'ok', value, changed: value !== input };
+  }
+
+  if (kind === 'ym') {
+    const ym = parseYm(input);
+    if (!ym) {
+      const looks = /^\d{4}\s*[.\-/]?\s*\d{1,2}\.?$/.test(input);
+      return { status: 'invalid', value: input, message: looks ? '없는 월 / 확인 필요' : '연월 형식 아님 / 예: 202612' };
+    }
+    const value = formatYm(ym);
+    return { status: 'ok', value, changed: value !== input };
+  }
+
+  // 기간
+  const p = parsePeriod(input);
+  if (p) {
+    const value = formatPeriod(p);
+    return { status: 'ok', value, changed: value !== input };
+  }
+  const compact = /^(\d{8})\s*[-~–]?\s*(\d{8})$/.exec(input);
+  const parts = compact ? [compact[1], compact[2]] : input.split(/\s*[~～–]\s*/);
+  if (parts.length === 2) {
+    const [a, b] = parts.map((x) => parseDate(x));
+    if (a && b && b < a) return { status: 'invalid', value: input, message: '시작일이 종료일보다 늦음 / 확인 필요' };
+    if (!a || !b) return { status: 'invalid', value: input, message: `${dateIssue(!a ? parts[0] : parts[1])} (${!a ? '시작일' : '종료일'})` };
+  }
+  return { status: 'invalid', value: input, message: '기간 형식 아님 / 예: 20250101-20251231' };
+}
+
+/* ---------- 심의 정보 검증 ---------- */
+
+/** 심의승인번호 앞 4자리(YYMM)와 심의 개최연월 비교 — 다르면 경고 문구 */
+export function checkReviewNoVsYm(no: string | null | undefined, ym: string | null | undefined): string | null {
+  const fromNo = reviewYmFromNo(no);
+  const parsed = parseYm(ym);
+  if (!fromNo || !parsed) return null;
+  return fromNo === formatYm(parsed) ? null : '심의승인번호와 개최연월 불일치 / 확인 필요';
+}
+
+/** 심의승인번호 화면 표시: "X" 원문은 "심의 미실시" (2026.12.10. 결정, 저장값은 원문 유지) */
+export function reviewNoDisplay(no: string | null | undefined): string {
+  const t = (no ?? '').trim();
+  return /^x$/i.test(t) ? '심의 미실시' : t;
+}

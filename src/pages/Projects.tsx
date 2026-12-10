@@ -1,11 +1,14 @@
 import { useMemo, useState } from 'react';
+import { checkReviewNoVsYm, formatDate, parsePeriod, reviewNoDisplay, todayISO } from '../domain/fields';
+import { computeStages } from '../domain/stages';
+import type { ProjectInput } from '../domain/types';
 import { Link, useParams } from 'react-router-dom';
 import s from './Projects.module.css';
 import {
-  Badge, Button, DateInput, Drawer, Field, OXSelect, Select, Table, TextArea, TextInput, ui, useToast,
+  AutoField, Badge, Button, Drawer, Field, OXSelect, Select, Table, TextArea, TextInput, ui, useToast,
 } from '../components';
 import { PROJECTS, TYPE_LABEL, TYPE_SHORT, FILES_B20253, FILE_CATEGORIES, HISTORY_B20253, type DummyProject, type ProjectType } from '../dummy/projects';
-import { PRE_REGULATION_LABEL, REGIMES, compareExcelRegime, regimeTitle } from '../domain/regimes';
+import { PRE_REGULATION_LABEL, REGIMES, compareExcelRegime, determineRegime, regimeResultLabel, regimeTitle, type RegimeResult } from '../domain/regimes';
 import { ProgressTab } from './Progress';
 
 const TYPE_COLOR: Record<ProjectType, string> = { A: 'var(--type-a)', B: 'var(--type-b)', C: 'var(--type-c)' };
@@ -81,12 +84,48 @@ export function Projects() {
   );
 }
 
+/** 항목 탭 입력 중 적용 규정·기한 재계산에 쓰는 값 */
+type FormState = {
+  periodInitial: string; periodFinal: string;
+  reviewName: string; reviewNo: string; reviewYm: string;
+  notice: string; noticeDocNo: string;
+};
+
+/** 적용 규정 표시 (상세 헤더·항목 탭 공통) */
+function regimeText(r: RegimeResult): string {
+  if (r.status === 'ok') return regimeTitle(r.regime);
+  if (r.status === 'excluded') return '수탁연구 / 발주처 계약조건 (제27조)';
+  return regimeResultLabel(r);
+}
+
+/** 연구기간·심의 정보 → 연구시작일·종료일, 적용 규정, 주요 기한 재계산 */
+function useDerived(p: DummyProject, f: FormState) {
+  return useMemo(() => {
+    const period = parsePeriod(f.periodFinal) ?? parsePeriod(f.periodInitial);
+    const input: ProjectInput = {
+      type: p.type, reviewName: f.reviewName, startDate: period?.start ?? null, endDate: period?.end ?? null,
+      review: { no: f.reviewNo, ym: f.reviewYm },
+    };
+    const reg = determineRegime(input);
+    const stages = computeStages(input, reg.regime, todayISO());
+    const dues = stages.filter((st) => ['finalReport', 'publication', 'checklist'].includes(st.key) && st.due)
+      .map((st) => `${st.key === 'publication' ? '결과 공표' : st.key === 'checklist' ? '점검표' : st.name.replace(' 제출', '')} ${st.dueLabel}`);
+    return { period, reg, dues };
+  }, [p.type, f]);
+}
+
 function Detail({ p }: { p: DummyProject }) {
   const [tab, setTab] = useState<Tab>('항목');
   const [drawer, setDrawer] = useState(false);
   const toast = useToast();
-  const reg = p.regime ? REGIMES[p.regime] : null;
-  const mismatch = compareExcelRegime(p.regime, p.excelRegime);
+  const [form, setForm] = useState<FormState>({
+    periodInitial: p.period, periodFinal: p.period,
+    reviewName: p.reviewName, reviewNo: p.reviewNo ?? '', reviewYm: p.reviewYm ?? '',
+    notice: p.id === 'B-2025-3' ? 'O' : '', noticeDocNo: p.id === 'B-2025-3' ? '건강증진연구소-498(2025.04.25.)' : '',
+  });
+  const { period, reg: result, dues } = useDerived(p, form);
+  const reg = result.status === 'ok' ? REGIMES[result.regime] : null;
+  const mismatch = compareExcelRegime(result.regime, p.excelRegime);
 
   return (
     <section className={s.detail}>
@@ -94,30 +133,28 @@ function Detail({ p }: { p: DummyProject }) {
         <div className={s.badges}>
           <span className={s.idBadge} style={{ background: TYPE_COLOR[p.type] }}>{p.id}</span>
           <Badge tone="neutral">{TYPE_LABEL[p.type]}</Badge>
-          {reg ? <Badge tone="done">{reg.label}</Badge> : <Badge tone="conditional">{p.regimeStatus === 'pre' ? '규정 시행 전' : '판별 제외'}</Badge>}
+          {reg ? <Badge tone="done">{reg.label}</Badge> : <Badge tone="conditional">{result.status === 'pre' ? '규정 시행 전' : result.status === 'excluded' ? '판별 제외' : '판별 불가'}</Badge>}
         </div>
         <h1 className={s.h1}>{p.title}</h1>
         <div className={s.info}>
           <div><div className={s.infoLabel}>연구책임자</div><div className={s.infoVal}>{p.pi}</div></div>
           <div><div className={s.infoLabel}>연구기관</div><div className={s.infoVal}>{p.org}</div></div>
           <div><div className={s.infoLabel}>담당부서</div><div className={s.infoVal}>{p.dept}</div></div>
-          <div><div className={s.infoLabel}>연구기간</div><div className={s.infoVal}>{p.period}</div></div>
+          <div><div className={s.infoLabel}>연구기간</div><div className={s.infoVal}>{period ? `${formatDate(period.start)}~${formatDate(period.end)}` : form.periodFinal || '-'}</div></div>
         </div>
         <div className={s.regBox}>
           <div>
             <div className={s.regLabel}>적용 규정</div>
-            <div className={s.regVal}>{p.regime ? regimeTitle(p.regime) : p.regimeStatus === 'pre' ? PRE_REGULATION_LABEL : '수탁연구 / 발주처 계약조건 (제27조)'}</div>
+            <div className={s.regVal}>{regimeText(result)}</div>
           </div>
           <div>
             <div className={s.regLabel}>판단 근거</div>
-            <div className={s.regVal}>{p.regimeBasis}</div>
+            <div className={s.regVal}>{result.basis}</div>
           </div>
           <div>
             <div className={s.regLabel}>주요 기한</div>
             <div className={s.regVal}>
-              {p.id === 'B-2025-3' ? (
-                <ul><li>최종보고서 2026.02.06.</li><li>결과 공표 2026.05.06.</li><li>점검표 2026.06.30.</li></ul>
-              ) : p.nextDue ? `${p.nextStep} ${p.nextDue}` : '-'}
+              {dues.length ? <ul>{dues.map((d) => <li key={d}>{d}</li>)}</ul> : '-'}
             </div>
           </div>
         </div>
@@ -135,7 +172,7 @@ function Detail({ p }: { p: DummyProject }) {
 
       {tab === '항목' && (
         <>
-          <ItemsTab p={p} />
+          <ItemsTab p={p} form={form} setForm={setForm} result={result} />
           <div className={s.saveBar}>
             <Button onClick={() => setDrawer(true)}>변경내역 확인</Button>
             <Button variant="primary" onClick={() => toast('저장: 5단계(데이터 연결) 이후 제공')}>저장</Button>
@@ -180,6 +217,12 @@ function Detail({ p }: { p: DummyProject }) {
   );
 }
 
+/** 단일 날짜 칸 (견본 화면용 자체 상태) */
+function DateCell({ initial }: { initial: string }) {
+  const [v, setV] = useState(initial);
+  return <AutoField kind="date" value={v} onValue={setV} />;
+}
+
 function Section({ title, color, children }: { title: string; color: string; children: React.ReactNode }) {
   return (
     <div className={`${ui.card} ${s.section}`}>
@@ -189,23 +232,42 @@ function Section({ title, color, children }: { title: string; color: string; chi
   );
 }
 
-function ItemsTab({ p }: { p: DummyProject }) {
+function ItemsTab({ p, form, setForm, result }: {
+  p: DummyProject; form: FormState; setForm: (f: (prev: FormState) => FormState) => void; result: RegimeResult;
+}) {
   const b = p.id === 'B-2025-3';
+  const set = (k: keyof FormState) => (v: string) => setForm((prev) => ({ ...prev, [k]: v }));
+  const period = parsePeriod(form.periodFinal) ?? parsePeriod(form.periodInitial);
+  const reviewWarn = checkReviewNoVsYm(form.reviewNo, form.reviewYm);
+  const noticeNeedsDoc = form.notice === 'O' && !form.noticeDocNo.trim();
   return (
     <>
       <Section title="기본정보" color="var(--silver)">
         <Field label="연구과제명"><TextInput defaultValue={p.title} /></Field>
-        <Field label="연구기간(최초)"><TextInput defaultValue={p.period} placeholder={P.period} /></Field>
-        <Field label="연구기간(최종)"><TextInput defaultValue={p.period} placeholder={P.period} /></Field>
+        <Field label="연구기간(최초)"><AutoField kind="period" value={form.periodInitial} onValue={set('periodInitial')} /></Field>
+        <Field label="연구기간(최종)"><AutoField kind="period" value={form.periodFinal} onValue={set('periodFinal')} /></Field>
+        <Field label="연구시작일" auto><TextInput readOnly value={period ? formatDate(period.start) : ''} placeholder="연구기간 입력 시 자동" /></Field>
+        <Field label="연구종료일" auto><TextInput readOnly value={period ? formatDate(period.end) : ''} placeholder="연구기간 입력 시 자동" /></Field>
         <Field label="연구비(원)" hint={`${won(p.budget)}원`}><TextInput inputMode="numeric" defaultValue={String(p.budget)} placeholder={P.money} /></Field>
-        <Field label="적용 규정" auto><TextInput readOnly value={p.regime ? regimeTitle(p.regime) : p.regimeStatus === 'pre' ? PRE_REGULATION_LABEL : '판별 제외(수탁연구)'} /></Field>
+        <Field label="적용 규정" auto hint={result.basis}><TextInput readOnly value={regimeText(result)} /></Field>
       </Section>
       <Section title="심의" color="var(--green)">
-        <Field label="심의명"><Select options={['심의O', '심의X']} defaultValue={p.reviewName} /></Field>
-        <Field label="심의승인번호" hint="YYMM-NN 형식"><TextInput defaultValue={p.reviewNo} placeholder="(작성 필요) 예: 2503-04" /></Field>
-        <Field label="심의 개최연월"><TextInput defaultValue={p.reviewYm} placeholder="(작성 필요) 예: 2025.03." /></Field>
+        <Field label="심의명"><Select options={['심의O', '심의X']} value={form.reviewName} onChange={(e) => set('reviewName')(e.target.value)} /></Field>
+        <Field label="심의승인번호" hint={reviewNoDisplay(form.reviewNo) === '심의 미실시' ? '심의 미실시 (원문 "X")' : 'YYMM-NN 형식'}><TextInput value={form.reviewNo} onChange={(e) => set('reviewNo')(e.target.value)} placeholder="(작성 필요) 예: 2503-04" /></Field>
+        <Field label="심의 개최연월">
+          <AutoField kind="ym" value={form.reviewYm} onValue={set('reviewYm')} placeholder="(작성 필요) 예: 202503" />
+          {reviewWarn && <div className={ui.fieldWarn}>{reviewWarn}</div>}
+        </Field>
         <Field label="심의결과"><Select options={['승인', '조건부 승인', '보완 후 재심의', '반려']} defaultValue={p.reviewResult} /></Field>
-        {p.type === 'B' && <Field label="계약공람"><OXSelect defaultValue={b ? 'O' : ''} /></Field>}
+        {p.type === 'B' && (
+          <>
+            <Field label="계약공람"><OXSelect value={form.notice} onChange={(e) => set('notice')(e.target.value)} /></Field>
+            <Field label="계약공람 기록물번호">
+              <TextInput value={form.noticeDocNo} onChange={(e) => set('noticeDocNo')(e.target.value)} placeholder={P.doc} />
+              {noticeNeedsDoc && <div className={ui.fieldNeed}>(작성 필요) 계약공람 O / 기록물번호 미입력</div>}
+            </Field>
+          </>
+        )}
       </Section>
       <Section title="진행" color="var(--black)">
         <Field label="착수보고"><TextInput defaultValue={b ? '건강증진연구소-512(2025.04.30.)' : ''} placeholder={P.doc} /></Field>
@@ -215,20 +277,20 @@ function ItemsTab({ p }: { p: DummyProject }) {
         <Field label="종료보고"><TextInput defaultValue={b ? '2025.11.04.' : ''} placeholder={P.doc} /></Field>
       </Section>
       <Section title="평가·결과물" color="var(--orange)">
-        <Field label="평가일"><DateInput defaultValue={b ? '2025.10.28.' : ''} /></Field>
+        <Field label="평가일"><DateCell initial={b ? '2025.10.28.' : ''} /></Field>
         <Field label="평가위원 점수" hint={b ? '평가위원 3명 / 평균 81.3점 / 적격' : undefined}><TextInput defaultValue={b ? '82, 79, 83' : ''} placeholder="(작성 필요) 예: 82, 79, 83" /></Field>
         <Field label="평균점수" auto><TextInput readOnly value={b ? '81.3' : ''} /></Field>
         <Field label="연구과제 평가결과서"><TextInput defaultValue={b ? '건강증진연구소-1204(2025.12.03.)' : ''} placeholder={P.doc} /></Field>
         <Field label="최종보고서"><OXSelect defaultValue={b ? 'O' : ''} /></Field>
         <Field label="최종보고서 제출 지연 신청"><OXSelect defaultValue={b ? 'X' : ''} /></Field>
         <Field label="최종보고서 제출 공문번호"><TextInput placeholder={P.doc} /></Field>
-        <Field label="최종보고서 제출일"><DateInput defaultValue={b ? '2026.02.20.' : ''} /></Field>
+        <Field label="최종보고서 제출일"><DateCell initial={b ? '2026.02.20.' : ''} /></Field>
         <Field label="평가의견 반영 여부"><TextArea placeholder={P.text} /></Field>
       </Section>
       <Section title="공개" color="var(--gold)">
         <Field label="공개 여부"><Select options={['공개', '비공개', '부분공개']} defaultValue={b ? '공개' : ''} /></Field>
         <Field label="홈페이지 게시 기한" auto><TextInput readOnly value={b ? '2026.05.06.' : ''} /></Field>
-        <Field label="홈페이지 등록일"><DateInput defaultValue={b ? '2026.04.28.' : ''} /></Field>
+        <Field label="홈페이지 등록일"><DateCell initial={b ? '2026.04.28.' : ''} /></Field>
         <Field label="최종보고서(공표)"><OXSelect defaultValue={b ? 'O' : ''} /></Field>
         <Field label="연구결과 평가서"><OXSelect defaultValue={b ? 'O' : ''} /></Field>
         <Field label="연구정보요약서"><OXSelect defaultValue={b ? 'O' : ''} /></Field>

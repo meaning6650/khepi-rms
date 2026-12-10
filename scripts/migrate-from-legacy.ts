@@ -331,6 +331,23 @@ async function loadResearch(file: string) {
     }
     sheetCounts.push({ 파일: '연구관리현황', 시트: sheet, 데이터행: rows.length, 처리: '이관 (원장 외 과거 과제)', 결과: `신규 ${created}건 / 보완 ${supplemented}건 / 원장 과제 ${skipped}건 제외` });
   }
+  // 계약공람: 엑셀 칸에 공문번호가 적힌 경우 → notice "O" + noticeDocNo (2026.12.10.)
+  for (const [id, d] of projects) {
+    const n = getPath(d, 'contract.notice');
+    if (typeof n !== 'string' || ['O', 'X', '해당없음', '○'].includes(n.trim())) {
+      if (n === '○') setPath(d, 'contract.notice', 'O');
+      continue;
+    }
+    if (/-\s*\d+/.test(n)) {
+      setPath(d, 'contract.notice', 'O');
+      setPath(d, 'contract.noticeDocNo', n);
+      note(id, `계약공람 칸 공문번호 → 기록물번호 이동 ("${n}"), 계약공람 O`);
+    } else {
+      flag(id, 'contract.notice', `계약공람 "${n}" / O·X·해당없음 아님, 확인 필요`);
+      checks.push({ 구분: '계약공람 값', 대상: id, 시트: baseSheetOf.get(id) ?? '-', 행: '', 내용: `"${n}" (O·X·해당없음 아님)`, 조치: '원문 유지, 확인 필요' });
+    }
+  }
+
   for (const [id, sheets] of legacyCreated) {
     const d = projects.get(id)!;
     const period = parsePeriod(String(d.periodFinal ?? ''));

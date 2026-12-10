@@ -16,7 +16,7 @@ export type ProjectInput = {
   endDate?: string | null;
   regimeOverride?: RegimeKey | null;
   review?: { no?: string; ym?: string; result?: string; date?: string | null };
-  contract?: { notice?: string };
+  contract?: { notice?: string; noticeDocNo?: string }; // notice: O/X/해당없음, noticeDocNo: 계약공람 기록물번호
   reports?: { kickoff?: string; interim?: string; final?: string };
   evaluation?: {
     evalDate?: string;

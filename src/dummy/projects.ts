@@ -72,7 +72,7 @@ export const PROJECTS: DummyProject[] = [
     nextStep: '-', nextStatus: '전 단계 완료', nextTone: 'done',
   },
   {
-    id: 'B-2018-2', type: 'B', title: '건강생활실천 지역사회 연계 모형 개발 (견본)', reviewName: '심의O',
+    id: '견본-B-2018', type: 'B', title: '건강생활실천 지역사회 연계 모형 개발 (견본)', reviewName: '심의O',
     dept: '건강증진연구소', org: '아자대학교 산학협력단', pi: '송가람', period: '2018.05.14.~2018.11.30.', endDate: '2018.11.30.',
     budget: 30000000, regime: null, regimeStatus: 'pre', regimeBasis: '연구시작일 2018.05.14. / 2019.4.18. 규정 제정 전 시작 과제 / 기한 미적용',
   },
