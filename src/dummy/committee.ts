@@ -25,12 +25,12 @@ export type DummyMeeting = {
 
 export const MEETINGS: Record<'research' | 'irb', DummyMeeting[]> = {
   research: [
-    { id: 'g1', date: '2026.09.15.', mode: '서면', enrolled: 5, attended: 5, agendaCount: 2, agendas: '건강도시 평가체계 고도화 과제 변경 외 1건', results: '승인 1 / 조건부승인 1', docNo: '건강증진연구소-1450' },
-    { id: 'g2', date: '2026.04.10.', mode: '대면', enrolled: 5, attended: 4, agendaCount: 3, agendas: '건강도시 평가체계 고도화 외 2건', results: '승인 2 / 보완후재심의 1', docNo: '건강증진연구소-602' },
-    { id: 'g3', date: '2026.02.12.', mode: '대면', enrolled: 5, attended: 5, agendaCount: 2, agendas: '청소년 신체활동 실태 기초조사 외 1건', results: '승인 2', docNo: '건강증진연구소-210' },
+    { id: 'g1', date: '2026.09.15.', mode: '서면', enrolled: 5, attended: 5, agendaCount: 2, agendas: '건강도시 평가체계 고도화 과제 변경 외 1건', results: '승인 1 / 조건부승인 1', docNo: '건강증진연구소-1450(2026.09.15.)' },
+    { id: 'g2', date: '2026.04.10.', mode: '대면', enrolled: 5, attended: 4, agendaCount: 3, agendas: '건강도시 평가체계 고도화 외 2건', results: '승인 2 / 보완후재심의 1', docNo: '건강증진연구소-602(2026.04.10.)' },
+    { id: 'g3', date: '2026.02.12.', mode: '대면', enrolled: 5, attended: 5, agendaCount: 2, agendas: '청소년 신체활동 실태 기초조사 외 1건', results: '승인 2', docNo: '건강증진연구소-210(2026.02.12.)' },
   ],
   irb: [
-    { id: 'h1', date: '2026.08.20.', mode: '대면', enrolled: 3, attended: 3, agendaCount: 1, agendas: '청소년 신체활동 실태 기초조사', results: '승인 1', docNo: 'IRB-2026-08' },
+    { id: 'h1', date: '2026.08.20.', mode: '대면', enrolled: 3, attended: 3, agendaCount: 1, agendas: '청소년 신체활동 실태 기초조사', results: '승인 1', docNo: '건강증진연구소-1310(2026.08.20.)' },
   ],
 };
 

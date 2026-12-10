@@ -249,7 +249,7 @@ export function isNotApplicable(v: string | null | undefined): boolean {
 /* ---------- 빈 칸 안내 문구 ---------- */
 
 export const PLACEHOLDER = {
-  doc: '(작성 필요) 예: 건강증진연구소-110(2025.10.10.)',
+  doc: '(작성 필요) 예: 건강증진연구소-1450(2026.10.10.)',
   date: '(작성 필요) 예: 20251010',
   period: '(작성 필요) 예: 20250101-20251231',
   money: '(작성 필요) 예: 50000000',
@@ -258,7 +258,7 @@ export const PLACEHOLDER = {
 
 /* ---------- 입력칸 자동 정리 (입력칸에서 벗어날 때, 2026.12.10.) ---------- */
 
-export type EntryKind = 'date' | 'period' | 'ym';
+export type EntryKind = 'date' | 'period' | 'ym' | 'doc';
 
 export type EntryResult =
   | { status: 'empty'; value: '' }
@@ -289,6 +289,13 @@ export function normalizeEntry(kind: EntryKind, raw: string | null | undefined):
     if (!iso) return { status: 'invalid', value: input, message: dateIssue(input) };
     const value = formatDate(iso);
     return { status: 'ok', value, changed: value !== input };
+  }
+
+  if (kind === 'doc') {
+    const r = normalizeDocNo(input);
+    if (r.status === 'ok') return { status: 'ok', value: r.value, changed: r.value !== input };
+    if (r.status === 'empty') return { status: 'empty', value: '' };
+    return { status: 'invalid', value: input, message: r.message };
   }
 
   if (kind === 'ym') {
@@ -331,4 +338,60 @@ export function checkReviewNoVsYm(no: string | null | undefined, ym: string | nu
 export function reviewNoDisplay(no: string | null | undefined): string {
   const t = (no ?? '').trim();
   return /^x$/i.test(t) ? '심의 미실시' : t;
+}
+
+/* ---------- 공문번호·기록물번호 (2026.12.10.) ---------- */
+
+/** 표준 형식: 부서명-번호(YYYY.MM.DD.)  예) 건강증진연구소-1450(2026.10.10.) */
+export const DOC_NO_EXAMPLE = '건강증진연구소-1450(2026.10.10.)';
+
+/** 공문번호 칸에 그대로 두는 상태값 (O·X·해당없음 등) */
+const DOC_STATUS_VALUES = new Set(['o', 'x', '○', '해당없음', '해당 없음', '-', '진행중', '진행 중', '미실시', '미제출']);
+
+export type DocNoResult =
+  | { status: 'ok'; value: string; kind: 'doc' | 'date' | 'status' | 'multi' }
+  | { status: 'invalid'; value: string; message: string };
+
+function normalizeOneDoc(raw: string): DocNoResult {
+  const t = raw.trim().replace(/\s*호$/, '');
+  if (t === '×') return { status: 'ok', value: 'X', kind: 'status' }; // 엑셀 "×" → X
+  if (DOC_STATUS_VALUES.has(t.toLowerCase())) return { status: 'ok', value: t, kind: 'status' };
+  const onlyDate = parseDate(t);
+  if (onlyDate) return { status: 'ok', value: formatDate(onlyDate), kind: 'date' };
+  // 부서명-번호 + 시행일(괄호·공백 구분, 끝 "호" 허용)
+  const m = /^(.*?\S)\s*-\s*(\d+)\s*(?:호)?\s*(.*)$/.exec(t);
+  if (!m || !/[가-힣A-Za-z]/.test(m[1])) {
+    return { status: 'invalid', value: raw, message: `공문번호 형식 아님 / 예: ${DOC_NO_EXAMPLE}` };
+  }
+  const dept = m[1].replace(/\s+/g, ' ').trim();
+  const rest = m[3].replace(/^\(\s*|\s*\)\s*(?:호)?$/g, '').replace(/\s*호$/, '').trim();
+  if (!rest) return { status: 'invalid', value: raw, message: '(시행일 필요)' };
+  const iso = parseDate(rest);
+  if (!iso) {
+    const looks = /^(\d{8}|\d{2,4}\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2}\.?)$/.test(rest);
+    return { status: 'invalid', value: raw, message: looks ? '없는 날짜 / 확인 필요 (시행일)' : `공문번호 형식 아님 / 예: ${DOC_NO_EXAMPLE}` };
+  }
+  return { status: 'ok', value: `${dept}-${m[2]}(${formatDate(iso)})`, kind: 'doc' };
+}
+
+/**
+ * 공문번호 정리 → 표준 형식
+ * - "건강증진연구소-1450 20261010" / "…-1450(2026.10.10)" / "…-1450 2026.10.10." → "건강증진연구소-1450(2026.10.10.)"
+ * - 끝의 "호" 제거 (엑셀 "연구통계팀-66(2022.02.24.)호")
+ * - 시행일 없음 → "(시행일 필요)" 경고, 값 그대로
+ * - 날짜만·O/X/해당없음 입력은 그대로 허용 (날짜는 날짜 규칙으로 정리)
+ * - 여러 건(쉼표·줄바꿈 구분)은 각각 정리 후 ", " 로 연결
+ */
+export function normalizeDocNo(raw: string | null | undefined): DocNoResult | { status: 'empty'; value: '' } {
+  const input = (raw ?? '').trim();
+  if (!input) return { status: 'empty', value: '' };
+  // 쉼표·줄바꿈 또는 공백 뒤 "부서명-번호" 로 시작하는 다음 공문 기준으로 나눔
+  const parts = input.split(/\s*[,\n]\s*|\s+(?=[가-힣A-Za-z&·]+\s*-\s*\d)/).filter(Boolean);
+  if (parts.length > 1) {
+    const rs = parts.map(normalizeOneDoc);
+    const bad = rs.find((r) => r.status === 'invalid');
+    if (bad && bad.status === 'invalid') return { status: 'invalid', value: input, message: bad.message };
+    return { status: 'ok', value: rs.map((r) => r.value).join(', '), kind: 'multi' };
+  }
+  return normalizeOneDoc(input);
 }

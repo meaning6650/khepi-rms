@@ -19,7 +19,7 @@ import {
   PREDECESSOR_ADD_TITLES, PREDECESSOR_FIELDS, PROJECT_SHEET_FIELDS, RESEARCH_SHEETS, SCORE_FIELDS, TRUST_SHEET_FIELDS, normHeader,
 } from '../src/excel/mapping';
 import {
-  formatPeriod, normalizeReviewNo, parseDate, parseMoney, parsePeriod, parseYm, todayISO,
+  formatPeriod, normalizeDocNo, normalizeReviewNo, parseDate, parseMoney, parsePeriod, parseYm, todayISO,
 } from '../src/domain/fields';
 import { REGIMES, compareExcelRegime, determineRegime, regimeResultLabel } from '../src/domain/regimes';
 import type { ProjectInput, ProjectType } from '../src/domain/types';
@@ -608,6 +608,35 @@ async function main() {
     });
   }
   sheetCounts.push({ 파일: '연구관리현황', 시트: RESEARCH_SHEETS.reviews, 데이터행: reviewRows.length, 처리: '이관 (연구심의 심의 상세)', 결과: `과제 연결 ${linked}건 / 미연결 ${reviewRows.length - linked}건` });
+
+  // 공문번호 표준 형식 정리 (2026.12.10.): 끝 "호" 제거 등 자동 처리, legacyNote 기록 안 함
+  const DOC_FIELDS = ['reports.kickoff', 'reports.interim', 'reports.final', 'evaluation.resultDoc', 'finalReport.docNo',
+    'finalReport.status', 'contract.noticeDocNo', 'change.basis', 'alio.basis', 'checklist'];
+  let docFixed = 0, docKept = 0, docBad = 0;
+  const fixDoc = (v: unknown): { value: unknown; bad?: string } => {
+    if (typeof v !== 'string' || !v.trim()) return { value: v };
+    const r = normalizeDocNo(v);
+    if (r.status === 'ok') { if (r.value !== v) docFixed++; else docKept++; return { value: r.value }; }
+    if (r.status === 'invalid') { docBad++; return { value: v, bad: r.message }; }
+    return { value: v };
+  };
+  for (const [id, d] of projects) {
+    for (const f of DOC_FIELDS) {
+      const cur = getPath(d, f);
+      const { value, bad } = fixDoc(cur);
+      if (bad) checks.push({ 구분: '공문번호 형식', 대상: id, 시트: '-', 행: f, 내용: `"${String(cur).slice(0, 60)}" / ${bad}`, 조치: '원문 유지, 확인 필요' });
+      else if (value !== cur) setPath(d, f, value);
+    }
+  }
+  for (const c of ['research', 'irb'] as const) {
+    for (const m of committee[c].meetings) {
+      const { value, bad } = fixDoc(m.docNo);
+      if (bad) checks.push({ 구분: '공문번호 형식', 대상: `회의 ${m.date}`, 시트: String(m.source ?? ''), 행: 'docNo', 내용: `"${String(m.docNo).slice(0, 60)}" / ${bad}`, 조치: '원문 유지, 확인 필요' });
+      else m.docNo = value as string;
+    }
+  }
+  sheetCounts.push({ 파일: '-', 시트: '(공문번호 정리)', 데이터행: docFixed + docKept + docBad, 처리: '표준 형식 부서명-번호(YYYY.MM.DD.)', 결과: `정리 ${docFixed}건 / 이미 표준 ${docKept}건 / 해석 불가 ${docBad}건(확인 필요)` });
+  console.log(`공문번호: 정리 ${docFixed} / 이미 표준·상태값 ${docKept} / 해석 불가 ${docBad}`);
 
   // 적용 규정 판별 ↔ 엑셀 표기 비교
   const meetingDates = committee.research.meetings.map((m) => m.date);

@@ -99,7 +99,7 @@ export const STAGES_B20253: DummyStage[] = [
   { no: 4, name: '중간보고', kind: '권고', article: '제21조', content: '진행 상황·중간 성과 공유', forms: '서식7호', value: '', due: '-', status: '선택', tone: 'neutral' },
   { no: 5, name: '연구과제 평가', kind: '필수', article: '제23조', content: '종료 전 평가 / 3인 이상', forms: '서식11호', value: '2025.10.28.', due: '2025.11.06.', status: '기한 내 완료', tone: 'done' },
   { no: 6, name: '평가결과서 제출', kind: '필수', article: '제23조', content: '종료 후 1개월 이내 제출', forms: '서식11호', value: '건강증진연구소-1204(2025.12.03.)', due: '2025.12.06.', status: '기한 내 완료 (공문일 기준)', tone: 'done' },
-  { no: 7, name: '종료보고', kind: '필수', article: '제24조', content: '연구종료일 이전 실시', forms: '서식7호', value: '2025.11.04.', due: '2025.11.06.', status: '기한 내 완료', tone: 'done' },
+  { no: 7, name: '종료보고', kind: '필수', article: '제24조', content: '연구종료일 이전 실시', forms: '서식7호', value: '건강증진연구소-1302(2025.11.04.)', due: '2025.11.06.', status: '기한 내 완료 (공문일 기준)', tone: 'done' },
   { no: 8, name: '최종보고서 제출', kind: '필수', article: '제25조', content: '종료 후 3개월 이내', forms: '별지1호, 서식12·18호', value: '2026.02.20.', due: '2026.02.06.', status: '지연 14일', tone: 'late' },
   { no: 9, name: '연구과제 결과 공표', kind: '필수', article: '제26조', content: '종료 후 6개월 이내 홈페이지 게시', forms: '서식12·13·14·15호', value: '2026.04.28.', due: '2026.05.06.', status: '기한 내 완료', tone: 'done' },
   { no: 10, name: '연구 추진과정 점검', kind: '필수', article: '제29조', content: '점검표 차년도 6월까지 통보', forms: '서식16호', value: '', due: '2026.06.30.', status: '기한 경과 92일', tone: 'over' },
@@ -108,7 +108,7 @@ export const STAGES_B20253: DummyStage[] = [
 export const HISTORY_B20253 = [
   { at: '2026.02.21. 10:12', by: '이바다', field: '최종보고서 제출일', before: '', after: '2026.02.20.' },
   { at: '2025.12.04. 15:40', by: '김하늘', field: '평가결과서 제출', before: 'X', after: '건강증진연구소-1204(2025.12.03.)' },
-  { at: '2025.11.05. 09:02', by: '김하늘', field: '종료보고', before: '', after: '2025.11.04.' },
+  { at: '2025.11.05. 09:02', by: '김하늘', field: '종료보고', before: '', after: '건강증진연구소-1302(2025.11.04.)' },
 ];
 
 export const FILE_CATEGORIES = ['계획서', '심의', '계약', '착수보고', '중간보고', '평가', '종료보고', '최종보고서', '공표', '기타'] as const;

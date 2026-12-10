@@ -217,6 +217,12 @@ function Detail({ p }: { p: DummyProject }) {
   );
 }
 
+/** 공문번호 칸 (견본 화면용 자체 상태) — 표준 형식 부서명-번호(YYYY.MM.DD.) */
+function DocCell({ initial }: { initial: string }) {
+  const [v, setV] = useState(initial);
+  return <AutoField kind="doc" value={v} onValue={setV} />;
+}
+
 /** 단일 날짜 칸 (견본 화면용 자체 상태) */
 function DateCell({ initial }: { initial: string }) {
   const [v, setV] = useState(initial);
@@ -263,27 +269,27 @@ function ItemsTab({ p, form, setForm, result }: {
           <>
             <Field label="계약공람"><OXSelect value={form.notice} onChange={(e) => set('notice')(e.target.value)} /></Field>
             <Field label="계약공람 기록물번호">
-              <TextInput value={form.noticeDocNo} onChange={(e) => set('noticeDocNo')(e.target.value)} placeholder={P.doc} />
+              <AutoField kind="doc" value={form.noticeDocNo} onValue={set('noticeDocNo')} />
               {noticeNeedsDoc && <div className={ui.fieldNeed}>(작성 필요) 계약공람 O / 기록물번호 미입력</div>}
             </Field>
           </>
         )}
       </Section>
       <Section title="진행" color="var(--black)">
-        <Field label="착수보고"><TextInput defaultValue={b ? '건강증진연구소-512(2025.04.30.)' : ''} placeholder={P.doc} /></Field>
-        <Field label="중간보고"><TextInput placeholder={P.doc} /></Field>
+        <Field label="착수보고"><DocCell initial={b ? '건강증진연구소-512(2025.04.30.)' : ''} /></Field>
+        <Field label="중간보고"><DocCell initial="" /></Field>
         <Field label="연구과제 변경/통보"><OXSelect /></Field>
-        <Field label="변경 근거"><TextInput placeholder={P.doc} /></Field>
-        <Field label="종료보고"><TextInput defaultValue={b ? '2025.11.04.' : ''} placeholder={P.doc} /></Field>
+        <Field label="변경 근거"><DocCell initial="" /></Field>
+        <Field label="종료보고"><DocCell initial={b ? '건강증진연구소-1302(2025.11.04.)' : ''} /></Field>
       </Section>
       <Section title="평가·결과물" color="var(--orange)">
         <Field label="평가일"><DateCell initial={b ? '2025.10.28.' : ''} /></Field>
         <Field label="평가위원 점수" hint={b ? '평가위원 3명 / 평균 81.3점 / 적격' : undefined}><TextInput defaultValue={b ? '82, 79, 83' : ''} placeholder="(작성 필요) 예: 82, 79, 83" /></Field>
         <Field label="평균점수" auto><TextInput readOnly value={b ? '81.3' : ''} /></Field>
-        <Field label="연구과제 평가결과서"><TextInput defaultValue={b ? '건강증진연구소-1204(2025.12.03.)' : ''} placeholder={P.doc} /></Field>
+        <Field label="연구과제 평가결과서"><DocCell initial={b ? '건강증진연구소-1204(2025.12.03.)' : ''} /></Field>
         <Field label="최종보고서"><OXSelect defaultValue={b ? 'O' : ''} /></Field>
         <Field label="최종보고서 제출 지연 신청"><OXSelect defaultValue={b ? 'X' : ''} /></Field>
-        <Field label="최종보고서 제출 공문번호"><TextInput placeholder={P.doc} /></Field>
+        <Field label="최종보고서 제출 공문번호"><DocCell initial={b ? '건강증진연구소-188(2026.02.20.)' : ''} /></Field>
         <Field label="최종보고서 제출일"><DateCell initial={b ? '2026.02.20.' : ''} /></Field>
         <Field label="평가의견 반영 여부"><TextArea placeholder={P.text} /></Field>
       </Section>

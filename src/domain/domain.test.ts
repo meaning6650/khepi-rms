@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkReviewNoVsYm, normalizeEntry, reviewNoDisplay,
+  checkReviewNoVsYm, normalizeDocNo, normalizeEntry, reviewNoDisplay,
   addMonths, ageOn, extractDate, formatDate, formatMoney, formatPeriod, normalizeReviewNo,
   parseBirth, parseDate, parseMoney, parsePeriod, reviewYmFromNo,
 } from './fields';
@@ -428,5 +428,52 @@ describe('심의승인번호 표시', () => {
     expect(reviewNoDisplay('X')).toBe('심의 미실시');
     expect(reviewNoDisplay(' x ')).toBe('심의 미실시');
     expect(reviewNoDisplay('2503-04')).toBe('2503-04');
+  });
+});
+
+describe('공문번호 표준 형식 (2026.12.10.)', () => {
+  it.each([
+    '건강증진연구소-1450 20261010',
+    '건강증진연구소-1450(2026.10.10)',
+    '건강증진연구소-1450 2026.10.10.',
+    '건강증진연구소-1450(2026.10.10.)',
+    '건강증진연구소 - 1450 (26.10.10)',
+  ])('%s → 건강증진연구소-1450(2026.10.10.)', (v) => {
+    expect(normalizeDocNo(v)).toMatchObject({ status: 'ok', value: '건강증진연구소-1450(2026.10.10.)', kind: 'doc' });
+    expect(normalizeEntry('doc', v)).toMatchObject({ status: 'ok', value: '건강증진연구소-1450(2026.10.10.)' });
+  });
+  it('엑셀 끝 "호" 제거', () => {
+    expect(normalizeDocNo('연구통계팀-66(2022.02.24.)호')).toMatchObject({ status: 'ok', value: '연구통계팀-66(2022.02.24.)' });
+    expect(normalizeDocNo('R&D지원팀-57(2020.04.23.)')).toMatchObject({ status: 'ok', value: 'R&D지원팀-57(2020.04.23.)' });
+  });
+  it('시행일 없음 → (시행일 필요), 값 그대로', () => {
+    expect(normalizeDocNo('건강증진연구소-1450')).toEqual({ status: 'invalid', value: '건강증진연구소-1450', message: '(시행일 필요)' });
+    expect(normalizeEntry('doc', '건강증진연구소-1450')).toEqual({ status: 'invalid', value: '건강증진연구소-1450', message: '(시행일 필요)' });
+  });
+  it('시행일이 없는 날짜 → 경고', () => {
+    expect(normalizeDocNo('건강증진연구소-1450(2026.02.30.)')).toMatchObject({ status: 'invalid', message: '없는 날짜 / 확인 필요 (시행일)' });
+  });
+  it('날짜만·상태값 입력은 허용', () => {
+    expect(normalizeDocNo('2025.11.4')).toMatchObject({ status: 'ok', value: '2025.11.04.', kind: 'date' });
+    expect(normalizeDocNo('해당없음')).toMatchObject({ status: 'ok', value: '해당없음', kind: 'status' });
+    expect(normalizeDocNo('X')).toMatchObject({ status: 'ok', value: 'X', kind: 'status' });
+  });
+  it('여러 건은 각각 정리', () => {
+    expect(normalizeDocNo('건강증진연구소-1 20260101, 건강증진연구소-2(2026.1.2)호')).toMatchObject({
+      status: 'ok', value: '건강증진연구소-1(2026.01.01.), 건강증진연구소-2(2026.01.02.)',
+    });
+  });
+  it('공백으로 이어 쓴 여러 건·"×"', () => {
+    expect(normalizeDocNo('연구통계팀-1121(2024.12.27.) 연구통계팀-139(2025.2.10)')).toMatchObject({
+      status: 'ok', value: '연구통계팀-1121(2024.12.27.), 연구통계팀-139(2025.02.10.)',
+    });
+    expect(normalizeDocNo('×')).toMatchObject({ status: 'ok', value: 'X' });
+    expect(normalizeDocNo('금연정책팀-1336(2024.12.20.) 메모보고')).toMatchObject({ status: 'invalid' });
+  });
+  it('형식 아님', () => {
+    expect(normalizeDocNo('공문 참조')).toMatchObject({ status: 'invalid', message: '공문번호 형식 아님 / 예: 건강증진연구소-1450(2026.10.10.)' });
+  });
+  it('상태 판정의 공문일 기준 유지', () => {
+    expect(extractDate('건강증진연구소-1450(2026.10.10.)')).toEqual({ iso: '2026-10-10', fromDoc: true });
   });
 });

@@ -9,10 +9,10 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue
   onValue: (v: string) => void;
 };
 
-const PH: Record<EntryKind, string> = { date: PLACEHOLDER.date, period: PLACEHOLDER.period, ym: '(작성 필요) 예: 202612' };
+const PH: Record<EntryKind, string> = { date: PLACEHOLDER.date, period: PLACEHOLDER.period, ym: '(작성 필요) 예: 202612', doc: PLACEHOLDER.doc };
 
 /**
- * 날짜·기간·연월 입력칸 — 입력칸에서 벗어날 때 표준 형식으로 정리
+ * 날짜·기간·연월·공문번호 입력칸 — 입력칸에서 벗어날 때 표준 형식으로 정리
  * 정리되면 토스트 "2025.04.07.로 입력", 없는 날짜·시작일>종료일은 원문 유지 + 경고
  */
 export function AutoField({ kind, value, onValue, placeholder, onBlur, ...rest }: Props) {
