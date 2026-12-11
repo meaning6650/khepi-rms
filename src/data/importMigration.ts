@@ -6,6 +6,7 @@
  */
 import { collection, doc, getCountFromServer, writeBatch, type DocumentData } from 'firebase/firestore';
 import { firebase } from './firebase';
+import { toISODate } from '../domain/fields';
 
 export type CommitteeKey = 'research' | 'irb';
 
@@ -97,7 +98,8 @@ export async function importMigration(f: MigrationFile, byEmail: string, onProgr
     f.committees[c].members.forEach((m, i) => writes.push({ path: ['committees', c, 'members', `m${String(i + 1).padStart(3, '0')}`], data: { ...m, ...stamp } }));
     const seen = new Map<string, number>();
     f.committees[c].meetings.forEach((m) => {
-      const base = String(m.date ?? 'unknown');
+      // 문서 ID 는 개최일 ISO("2026-10-10") 유지 — 저장값 date 는 "2026.10.10."
+      const base = toISODate(String(m.date ?? '')) ?? 'unknown';
       const n = (seen.get(base) ?? 0) + 1;
       seen.set(base, n);
       writes.push({ path: ['committees', c, 'meetings', n === 1 ? base : `${base}-${n}`], data: { ...m, ...stamp } });

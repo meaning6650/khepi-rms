@@ -496,3 +496,51 @@ describe('이관 결정 (2026.12.11.)', () => {
     expect(splitDocAndRemark('특수')).toBeNull();
   });
 });
+
+describe('날짜 형식 앱 전체 통일 (2026.12.11.)', () => {
+  const ok = (kind: Parameters<typeof normalizeEntry>[0], raw: string) => {
+    const r = normalizeEntry(kind, raw);
+    return r.status === 'ok' ? r.value : `(${r.status})`;
+  };
+  it.each(['2026.10.10', '2026.10.10.', '2026. 10. 10.', '26.10.10', '20261010', '2026-10-10', '2026/10/10'])('날짜 %s → 2026.10.10.', (raw) => {
+    expect(ok('date', raw)).toBe('2026.10.10.');
+  });
+  it('기간: 16자리·~·- 구분', () => {
+    expect(ok('period', '2026041020261231')).toBe('2026.04.10.~2026.12.31.');
+    expect(ok('period', '2026.4.10~2026.12.31')).toBe('2026.04.10.~2026.12.31.');
+    expect(ok('period', '20260410-20261231')).toBe('2026.04.10.~2026.12.31.');
+    expect(ok('period', '2026.4.10-2026.12.31')).toBe('2026.04.10.~2026.12.31.');
+  });
+  it('기간 끝 날짜 연도 생략 → 앞 날짜 연도', () => {
+    expect(ok('period', '2025. 4. 7. ~ 4.11.')).toBe('2025.04.07.~2025.04.11.');
+    expect(ok('period', '2025.4.7~4.11')).toBe('2025.04.07.~2025.04.11.');
+    expect(ok('period', '2025. 1. 13 ~ 1. 17.')).toBe('2025.01.13.~2025.01.17.');
+    expect(ok('period', '2022. 6. 13. ~ 2022. 6. 17.')).toBe('2022.06.13.~2022.06.17.');
+    expect(ok('period', '2019.05.16.~2019.11.30.')).toBe('2019.05.16.~2019.11.30.');
+  });
+  it('연월', () => {
+    expect(ok('ym', '202612')).toBe('2026.12.');
+    expect(ok('ym', '2026.12')).toBe('2026.12.');
+    expect(ok('ym', '2026-12')).toBe('2026.12.');
+  });
+  it('없는 날짜·시작일 > 종료일 → 경고, 값 유지', () => {
+    expect(normalizeEntry('date', '2026.2.30.')).toMatchObject({ status: 'invalid', value: '2026.2.30.' });
+    expect(normalizeEntry('period', '2025.4.11~4.7')).toMatchObject({ status: 'invalid', message: '시작일이 종료일보다 늦음 / 확인 필요' });
+  });
+  it('회의 개최일: 단일 날짜·기간형 서면회의', () => {
+    expect(ok('dateOrPeriod', '2025. 1. 13')).toBe('2025.01.13.');
+    expect(ok('dateOrPeriod', '2025. 1. 13 ~ 1. 17.')).toBe('2025.01.13.~2025.01.17.');
+  });
+  it('출생년월 650506 → 1965.05.06., 연령', () => {
+    expect(ok('birth', '650506')).toBe('1965.05.06.');
+    expect(ageOn('1965.05.06.', '2026.12.11.')).toBe(61);
+    expect(parseBirth('1965.05.06.', '2026.12.11.')).toBe('1965-05-06');
+  });
+  it('저장 형식(YYYY.MM.DD.) 그대로 판별·기한 산정', () => {
+    const p: ProjectInput = { type: 'B', startDate: '2025.04.07.', endDate: '2025.11.06.' };
+    const r = determineRegime(p);
+    expect(r.status === 'ok' && r.regime).toBe('R2025');
+    const st = computeStages(p, 'R2025', '2026.10.01.');
+    expect(st.find((x) => x.key === 'finalReport')?.due).toBe('2026-02-06');
+  });
+});

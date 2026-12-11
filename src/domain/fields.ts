@@ -1,6 +1,8 @@
 /**
  * 입력 규칙 (지시서 8장) — 날짜·기간·출생년월·금액·심의승인번호 정규화와 표시
- * 내부 저장 형식: 날짜 ISO "YYYY-MM-DD", 금액 number, 심의승인번호 "YYMM-NN" 문자열
+ * 저장·표시·내보내기 형식 통일 (2026.12.11.): 날짜 "YYYY.MM.DD." / 기간 "YYYY.MM.DD.~YYYY.MM.DD." / 연월 "YYYY.MM."
+ *   공문번호 "부서명-번호(YYYY.MM.DD.)" / 금액 number / 심의승인번호 "YYMM-NN" 문자열
+ * 기한 계산 등 내부 연산만 ISO "YYYY-MM-DD" 사용 (toISODate 로 변환, 저장하지 않음)
  */
 
 /* ---------- 날짜 기본 연산 (UTC 기준, 시간대 영향 없음) ---------- */
@@ -81,9 +83,20 @@ export function parseDate(input: string | null | undefined): string | null {
   return isValidYMD(y, mo, d) ? toISO(y, mo, d) : null;
 }
 
-/** 화면 표시 "YYYY.MM.DD." */
+/** 저장값("YYYY.MM.DD.")·ISO 어느 쪽이든 내부 연산용 ISO 로 (해석 불가면 null) */
+export function toISODate(v: string | null | undefined): string | null {
+  return typeof v === 'string' ? parseDate(v) : null;
+}
+
+/** 과제 입력의 연구시작일·종료일(저장 형식 "YYYY.MM.DD.")을 내부 연산용 ISO 로 바꾼 사본 */
+export function withIsoDates<T extends { startDate?: string | null; endDate?: string | null }>(p: T): T {
+  return { ...p, startDate: toISODate(p.startDate) ?? null, endDate: toISODate(p.endDate) ?? null };
+}
+
+/** 화면 표시·저장 "YYYY.MM.DD." (ISO·표준 형식 모두 입력 가능) */
 export function formatDate(iso: string | null | undefined): string {
   if (!iso) return '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) { const p = parseDate(iso); if (!p) return iso; iso = p; }
   const [y, m, d] = splitISO(iso);
   return `${pad(y, 4)}.${pad(m)}.${pad(d)}.`;
 }
@@ -98,23 +111,35 @@ export function formatDateShort(iso: string): string {
 
 export type Period = { start: string; end: string };
 
-/**
- * 기간 입력 정규화
- * 허용: 20250101-20251231 / 2025.1.1~2025.12.31 / 2025.01.01.~2025.12.31. / 2025-01-01~2025-12-31
- */
-export function parsePeriod(input: string | null | undefined): Period | null {
-  if (!input) return null;
+/** 기간 문자열 → [시작, 종료] 두 조각 (끝 날짜 연도 생략 시 앞 날짜 연도로 보완) */
+function splitPeriod(input: string): [string, string] | null {
   const s = input.trim();
   let parts: string[] | null = null;
   const compact = /^(\d{8})\s*[-~–]?\s*(\d{8})$/.exec(s); // 20250407-20251106 또는 2025040720251106
   if (compact) parts = [compact[1], compact[2]];
   else if (/[~～–]/.test(s)) parts = s.split(/\s*[~～–]\s*/);
   else {
-    // 구분자 "-" 만 쓴 경우: "2025.1.1-2025.12.31" (ISO 형식 날짜와 혼용 불가)
-    const dash = /^(\d{4}\.\s*\d{1,2}\.\s*\d{1,2}\.?)\s*-\s*(\d{4}\.\s*\d{1,2}\.\s*\d{1,2}\.?)$/.exec(s);
+    // 구분자 "-" 만 쓴 경우: "2025.1.1-2025.12.31" / "2025.4.7-4.11" (ISO 형식 날짜와 혼용 불가)
+    const dash = /^(\d{4}\s*[.\/]\s*\d{1,2}\s*[.\/]\s*\d{1,2}\.?)\s*-\s*((?:\d{4}\s*[.\/]\s*)?\d{1,2}\s*[.\/]\s*\d{1,2}\.?)$/.exec(s);
     if (dash) parts = [dash[1], dash[2]];
   }
   if (!parts || parts.length !== 2) return null;
+  let [a, b] = parts.map((x) => x.trim());
+  // 끝 날짜 연도 생략: "2025. 4. 7. ~ 4.11." → 2025.4.11.
+  const ya = /^(\d{4})\s*[.\-/]/.exec(a) ?? /^(\d{4})\d{4}$/.exec(a);
+  if (ya && /^\d{1,2}\s*[.\-/]\s*\d{1,2}\.?$/.test(b)) b = `${ya[1]}.${b}`;
+  return [a, b];
+}
+
+/**
+ * 기간 입력 정규화
+ * 허용: 20250101-20251231 / 2025040720251106 / 2025.1.1~2025.12.31 / 2025.01.01.~2025.12.31. / 2025-01-01~2025-12-31
+ *       2025. 4. 7. ~ 4.11. / 2025.4.7~4.11 (끝 날짜 연도 생략 → 앞 날짜 연도)
+ */
+export function parsePeriod(input: string | null | undefined): Period | null {
+  if (!input) return null;
+  const parts = splitPeriod(input);
+  if (!parts) return null;
   const start = parseDate(parts[0]);
   const end = parseDate(parts[1]);
   if (!start || !end || end < start) return null;
@@ -131,7 +156,9 @@ export function formatPeriod(p: Period | null): string {
 /** 650506 → 1965-05-06. 두 자리 연도는 기준일 연도 이하면 20xx, 초과면 19xx */
 export function parseBirth(input: string | null | undefined, refISO = todayISO()): string | null {
   if (!input) return null;
+  refISO = toISODate(refISO) ?? refISO; // 기준일은 "YYYY.MM.DD."·ISO 모두 허용
   const s = input.replace(/\D/g, '');
+  if (s.length === 8) { const iso = parseDate(s); return iso && iso <= refISO ? iso : null; } // 19650506 / 1965.05.06.
   if (s.length !== 6) return null;
   const yy = Number(s.slice(0, 2));
   const refYY = Number(refISO.slice(2, 4));
@@ -143,8 +170,8 @@ export function parseBirth(input: string | null | undefined, refISO = todayISO()
 
 /** 만 나이 (기준일 표기는 화면에서) */
 export function ageOn(birthISO: string, refISO: string): number {
-  const [by, bm, bd] = splitISO(birthISO);
-  const [ry, rm, rd] = splitISO(refISO);
+  const [by, bm, bd] = splitISO(toISODate(birthISO) ?? birthISO);
+  const [ry, rm, rd] = splitISO(toISODate(refISO) ?? refISO);
   return ry - by - (rm < bm || (rm === bm && rd < bd) ? 1 : 0);
 }
 
@@ -258,7 +285,8 @@ export const PLACEHOLDER = {
 
 /* ---------- 입력칸 자동 정리 (입력칸에서 벗어날 때, 2026.12.10.) ---------- */
 
-export type EntryKind = 'date' | 'period' | 'ym' | 'doc';
+/** date 날짜 / period 기간 / ym 연월 / doc 공문번호 / dateOrPeriod 회의 개최일(기간형 서면회의) / birth 출생년월 */
+export type EntryKind = 'date' | 'period' | 'ym' | 'doc' | 'dateOrPeriod' | 'birth';
 
 export type EntryResult =
   | { status: 'empty'; value: '' }
@@ -283,6 +311,19 @@ function dateIssue(part: string): string {
 export function normalizeEntry(kind: EntryKind, raw: string | null | undefined): EntryResult {
   const input = (raw ?? '').trim();
   if (!input) return { status: 'empty', value: '' };
+
+  if (kind === 'birth') {
+    const iso = parseBirth(input);
+    if (!iso) return { status: 'invalid', value: input, message: /^\d{6}$|^\d{8}$/.test(input.replace(/\D/g, '')) ? '없는 날짜 / 확인 필요' : '출생년월 형식 아님 / 예: 650506' };
+    const value = formatDate(iso);
+    return { status: 'ok', value, changed: value !== input };
+  }
+
+  if (kind === 'dateOrPeriod') {
+    // 단일 날짜로 읽히면 날짜, 아니면 기간 (서면회의 "2025. 1. 13 ~ 1. 17.")
+    if (parseDate(input) || !splitPeriod(input)) return normalizeEntry('date', input);
+    return normalizeEntry('period', input);
+  }
 
   if (kind === 'date') {
     const iso = parseDate(input);
@@ -314,8 +355,7 @@ export function normalizeEntry(kind: EntryKind, raw: string | null | undefined):
     const value = formatPeriod(p);
     return { status: 'ok', value, changed: value !== input };
   }
-  const compact = /^(\d{8})\s*[-~–]?\s*(\d{8})$/.exec(input);
-  const parts = compact ? [compact[1], compact[2]] : input.split(/\s*[~～–]\s*/);
+  const parts = splitPeriod(input) ?? input.split(/\s*[~～–]\s*/);
   if (parts.length === 2) {
     const [a, b] = parts.map((x) => parseDate(x));
     if (a && b && b < a) return { status: 'invalid', value: input, message: '시작일이 종료일보다 늦음 / 확인 필요' };

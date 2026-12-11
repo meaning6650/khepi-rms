@@ -19,7 +19,7 @@ import {
   PREDECESSOR_ADD_TITLES, PREDECESSOR_FIELDS, PROJECT_SHEET_FIELDS, RESEARCH_SHEETS, SCORE_FIELDS, TRUST_SHEET_FIELDS, normHeader,
 } from '../src/excel/mapping';
 import {
-  formatPeriod, normalizeDocNo, normalizeReviewNo, splitDocAndRemark, parseDate, parseMoney, parsePeriod, parseYm, todayISO,
+  formatDate, formatPeriod, normalizeDocNo, normalizeEntry, normalizeReviewNo, splitDocAndRemark, toISODate, parseDate, parseMoney, parsePeriod, parseYm, todayISO,
 } from '../src/domain/fields';
 import { REGIMES, compareExcelRegime, determineRegime, regimeResultLabel } from '../src/domain/regimes';
 import type { ProjectInput, ProjectType } from '../src/domain/types';
@@ -112,7 +112,7 @@ const ID_RE = /^[ABC]-\d{4}-\d+$/;
 const isBlankTemplateId = (id: string) => id === '' || /^[ABC]-*$/.test(id);
 const DATE_FIELDS = new Set([
   'endDate', 'startDate', 'finalReport.submittedAt', 'publication.openDate', 'alio.eventDate', 'alio.postedAt',
-  'publication.homepageRegisteredAt', 'evaluation.evalDate', 'evaluation.submittedAt',
+  'publication.homepageRegisteredAt', 'evaluation.evalDate', 'evaluation.submittedAt', 'legacyExtra.PRISM등록일',
 ]);
 const NUMBER_FIELDS = new Set(['year', 'seq', 'budget', 'spent', 'trust.amount']);
 
@@ -683,13 +683,90 @@ async function main() {
     checks.push({ 구분: '심의승인번호 칸 메모', 대상: id, 시트: '-', 행: 'review.no', 내용: `"${no}"`, 조치: '비고 이동, 승인번호 비움, 확인 필요 표시' });
   }
 
+  // 날짜 표준 형식 일괄 정리 (2026.12.11.): 저장값 날짜 "YYYY.MM.DD." / 기간 "YYYY.MM.DD.~YYYY.MM.DD." / 연월 "YYYY.MM."
+  //   해석 불가 값은 원문 유지 + 확인 필요 목록·표시
+  const dateStat = new Map<string, { fixed: number; kept: number; status: number; split: number; bad: number }>();
+  const stat = (k: string) => dateStat.get(k) ?? (dateStat.set(k, { fixed: 0, kept: 0, status: 0, split: 0, bad: 0 }), dateStat.get(k)!);
+  const DATE_STATUS = new Set(['o', 'x', '-', '해당없음', '해당 없음', '진행중', '진행 중', '미실시', '미제출', '메모보고']);
+  const LABEL: Record<string, string> = {
+    startDate: '연구시작일', endDate: '연구종료일', periodInitial: '연구기간(최초)', periodFinal: '연구기간(최종)', 'review.ym': '심의 개최연월',
+    'finalReport.submittedAt': '최종보고서 제출일', 'publication.openDate': '공개전환일', 'alio.eventDate': '알리오 사유발생일',
+    'alio.postedAt': '알리오 공시일', 'publication.homepageRegisteredAt': '홈페이지 등록일', 'evaluation.evalDate': '평가일',
+    'evaluation.submittedAt': '평가결과서 제출일', 'legacyExtra.PRISM등록일': 'PRISM 등록일',
+  };
+  const fixDateField = (id: string, d: Doc, f: string, kind: 'date' | 'period' | 'ym') => {
+    const cur = getPath(d, f);
+    if (cur === undefined || cur === null || cur === '') return;
+    const raw = String(cur).trim();
+    const st = stat(LABEL[f] ?? f);
+    if (DATE_STATUS.has(raw.toLowerCase())) { st.status++; return; }
+    const r = normalizeEntry(kind, raw);
+    if (r.status === 'ok') { if (r.value !== raw) { st.fixed++; setPath(d, f, r.value); } else st.kept++; return; }
+    // 날짜 + 메모 혼합: "2022-03-04 (연구통계팀 사전 협의 후 제출)" → 날짜는 칸에, 나머지는 비고
+    const m = kind === 'date' ? /^(\d{4}\s*[.\-/]\s*\d{1,2}\s*[.\-/]\s*\d{1,2}\.?)\s*(.+)$/.exec(raw) : null;
+    const head = m ? normalizeEntry('date', m[1]) : null;
+    if (m && head?.status === 'ok') {
+      st.split++;
+      setPath(d, f, head.value);
+      const rest = m[2].replace(/^\((.*)\)$/, '$1').trim();
+      remark(id, f, rest);
+      checks.push({ 구분: '날짜·메모 분리', 대상: id, 시트: '-', 행: LABEL[f] ?? f, 내용: `"${raw}" → "${head.value}" / 비고 "${rest}"`, 조치: '자동 분리, 조치 없음' });
+      return;
+    }
+    st.bad++;
+    const msg = r.status === 'invalid' ? r.message : '해석 불가';
+    flag(id, f, `"${raw.slice(0, 40)}" / ${msg}`);
+    checks.push({ 구분: '날짜 형식', 대상: id, 시트: '-', 행: LABEL[f] ?? f, 내용: `"${raw.slice(0, 60)}" / ${msg}`, 조치: '원문 유지, 확인 필요 표시' });
+  };
+  for (const [id, d] of projects) {
+    for (const f of ['startDate', 'endDate', ...DATE_FIELDS]) fixDateField(id, d, f, 'date');
+    for (const f of ['periodInitial', 'periodFinal']) fixDateField(id, d, f, 'period');
+    fixDateField(id, d, 'review.ym', 'ym');
+  }
+  // 심의위원회: 회의 개최일(기간형 서면회의 포함)·위원 임기
+  for (const c of ['research', 'irb'] as const) {
+    for (const m of committee[c].meetings) {
+      const st = stat('회의 개최일');
+      m.date = formatDate(m.date); // 시작일 (정렬·연결 기준)
+      const raw = String(m.dateText ?? '').trim();
+      const r = normalizeEntry('dateOrPeriod', raw);
+      if (r.status === 'ok') { if (r.value !== raw) st.fixed++; else st.kept++; m.dateText = r.value; }
+      else {
+        st.bad++;
+        checks.push({ 구분: '날짜 형식', 대상: `회의 ${m.date}`, 시트: String(m.source ?? ''), 행: '개최일', 내용: `"${raw}" / ${r.status === 'invalid' ? r.message : '해석 불가'}`, 조치: '원문 유지, 확인 필요' });
+      }
+    }
+    for (const mem of committee[c].members.values()) {
+      const terms = (mem.terms as string[]).map((t) => {
+        const st = stat('위원 임기');
+        const r = normalizeEntry('period', t);
+        if (r.status === 'ok') { if (r.value !== t) st.fixed++; else st.kept++; return r.value; }
+        // 연월 범위 "2020. 1 ~ 4." → "2020.01.~2020.04." (임기 칸은 연월만 적힌 경우가 대부분)
+        const ym = /^(\d{4})\s*\.\s*(\d{1,2})\s*\.?\s*[~～]\s*(?:(\d{4})\s*\.\s*)?(\d{1,2})\s*\.?$/.exec(t);
+        if (ym && +ym[2] >= 1 && +ym[2] <= 12 && +ym[4] >= 1 && +ym[4] <= 12) {
+          const y2 = ym[3] ?? ym[1];
+          const v = `${ym[1]}.${ym[2].padStart(2, '0')}.~${y2}.${ym[4].padStart(2, '0')}.`;
+          if (`${y2}${ym[4].padStart(2, '0')}` >= `${ym[1]}${ym[2].padStart(2, '0')}`) { st.fixed++; return v; }
+        }
+        st.bad++;
+        checks.push({ 구분: '날짜 형식', 대상: `${String(mem.nameMasked)} (${c === 'irb' ? 'IRB' : '연구심의'})`, 시트: COMMITTEE_SHEETS.roster, 행: '임기', 내용: `"${t}" / 기간 형식 아님`, 조치: '원문 유지, 확인 필요' });
+        return t;
+      });
+      mem.terms = terms;
+    }
+  }
+  for (const [k, v] of dateStat) {
+    sheetCounts.push({ 파일: '-', 시트: `(날짜 정리) ${k}`, 데이터행: v.fixed + v.kept + v.status + v.split + v.bad, 처리: '표준 형식 YYYY.MM.DD. / 기간 / 연월', 결과: `정리 ${v.fixed} / 이미 표준 ${v.kept} / 상태값 ${v.status} / 날짜·메모 분리 ${v.split} / 해석 불가 ${v.bad}` });
+  }
+  console.log('날짜 정리:', [...dateStat].map(([k, v]) => `${k} 정리${v.fixed}·표준${v.kept}·상태${v.status}·분리${v.split}·불가${v.bad}`).join(' / '));
+
   // 적용 규정 판별 ↔ 엑셀 표기 비교
   const meetingDates = committee.research.meetings.map((m) => m.date);
   const summary: Record<string, unknown>[] = [];
   for (const [id, d] of projects) {
     const input: ProjectInput = {
       id, type: d.type as ProjectType, reviewName: d.reviewName as string | undefined,
-      startDate: (d.startDate as string) ?? null, endDate: /^\d{4}-\d{2}-\d{2}$/.test(String(d.endDate)) ? (d.endDate as string) : null,
+      startDate: toISODate(d.startDate as string) ?? null, endDate: toISODate(d.endDate as string) ?? null,
       review: { no: getPath(d, 'review.no') as string | undefined, ym: getPath(d, 'review.ym') as string | undefined },
     };
     const reg = determineRegime(input, meetingDates);

@@ -3,7 +3,7 @@
  * 기한·절차가 달라지는 구간 5개 / 판별 로직은 파일 하단 determineRegime
  */
 
-import { formatDate, formatDateShort, parseYm, reviewYmFromNo, toISO } from './fields';
+import { formatDate, formatDateShort, parseYm, reviewYmFromNo, toISO, toISODate, withIsoDates } from './fields';
 import type { ProjectInput } from './types';
 
 export type RegimeKey = 'R2019' | 'R2020' | 'R2022' | 'R2023' | 'R2025';
@@ -266,7 +266,7 @@ export function reviewApprovalDate(
   const ym = parseYm(review.ym) ?? parseYm(reviewYmFromNo(review.no));
   if (!ym) return null;
   const prefix = toISO(ym.y, ym.m, 1).slice(0, 7);
-  const hit = meetingDates.filter((d) => d.startsWith(prefix)).sort()[0];
+  const hit = meetingDates.map(toISODate).filter((d): d is string => !!d && d.startsWith(prefix)).sort()[0];
   return {
     iso: hit ?? `${prefix}-01`,
     ym: `${ym.y}.${String(ym.m).padStart(2, '0')}.`,
@@ -285,7 +285,10 @@ export function isNoReview(reviewName: string | undefined): boolean {
  * 4) 심의 승인일 ≥ 2023.5.12. → R2023, ≥ 2022.7.15. → R2022 (심의X 이면 무시)
  * 5) 연구시작일 기준 (없으면 심의 승인일 대체), 둘 다 없으면 판별 불가
  */
-export function determineRegime(p: ProjectInput, meetingDates: string[] = []): RegimeResult {
+export function determineRegime(input: ProjectInput, meetingDatesIn: string[] = []): RegimeResult {
+  // 저장 형식("YYYY.MM.DD.")·ISO 모두 허용 → 내부 연산은 ISO
+  const p = withIsoDates(input);
+  const meetingDates = meetingDatesIn.map(toISODate).filter((d): d is string => !!d);
   if (p.regimeOverride) {
     return { status: 'ok', regime: p.regimeOverride, by: 'override', basis: `수동 지정 / ${REGIMES[p.regimeOverride].label}` };
   }

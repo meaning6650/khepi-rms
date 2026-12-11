@@ -2,7 +2,7 @@
  * 단계별 기한·이행 상태 (지시서 6장)
  * E = 연구종료일. 월 단위 더하기는 말일 보정(EDATE 방식)
  */
-import { addDays, addMonths, diffDays, extractDate, formatDate, isNotApplicable, isNotDone } from './fields';
+import { addDays, addMonths, diffDays, extractDate, formatDate, isNotApplicable, isNotDone, toISODate, withIsoDates } from './fields';
 import { STAGE_REFS, type RegimeKey, type StageKey } from './regimes';
 import type { ProjectInput } from './types';
 
@@ -42,7 +42,8 @@ export const COMMITTEE_EVAL_NOTE =
  * 안내 문구에 기준일 표시 ("최소 5주 전" = 연구종료일 −35일)
  * 종료일 없으면 기준일 없는 기존 문구
  */
-export function committeeEvalNote(endDate: string | null | undefined): string {
+export function committeeEvalNote(endDateIn: string | null | undefined): string {
+  const endDate = toISODate(endDateIn);
   if (!endDate) return COMMITTEE_EVAL_NOTE;
   const d = (n: number) => formatDate(addDays(endDate, -n));
   return `위원회 의뢰 평가 시 원문 기한 상이 / 계획 통보 ${d(35)}(종료 5주 전) / 의뢰 ${d(21)}(3주 전) / 교부 ${d(14)}(2주 전)`;
@@ -173,8 +174,10 @@ function judgeReview(p: ProjectInput, value: string): Pick<StageResult, 'status'
  * 단계별 기한·이행 상태 산정
  * regime null(수탁·판별 불가) → 빈 배열
  */
-export function computeStages(p: ProjectInput, regime: RegimeKey | null, today: string): StageResult[] {
+export function computeStages(input: ProjectInput, regime: RegimeKey | null, todayIn: string): StageResult[] {
   if (!regime) return [];
+  const p = withIsoDates(input); // 저장 형식("YYYY.MM.DD.")·ISO 모두 허용
+  const today = toISODate(todayIn) ?? todayIn;
   const refs = STAGE_REFS[regime];
   return STAGES.filter((s) => s.exists(regime, p)).map((s) => {
     const due = p.endDate ? s.due(regime, p.endDate, p) : null;
@@ -253,7 +256,9 @@ export type ProgressSummary = {
   overdue: boolean;      // 기한 경과 단계 보유
 };
 
-export function summarize(stages: StageResult[], endDate: string | null | undefined, today: string): ProgressSummary {
+export function summarize(stages: StageResult[], endDateIn: string | null | undefined, todayIn: string): ProgressSummary {
+  const endDate = toISODate(endDateIn);
+  const today = toISODate(todayIn) ?? todayIn;
   const open = stages.filter((s) => !s.completed && s.tone !== 'optional');
   const next = [...open].sort((a, b) => (a.due ?? '9999').localeCompare(b.due ?? '9999'))[0] ?? null;
   const recent = !endDate || diffDays(endDate, today) <= 365;

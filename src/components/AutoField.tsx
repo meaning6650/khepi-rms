@@ -9,7 +9,10 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue
   onValue: (v: string) => void;
 };
 
-const PH: Record<EntryKind, string> = { date: PLACEHOLDER.date, period: PLACEHOLDER.period, ym: '(작성 필요) 예: 202612', doc: PLACEHOLDER.doc };
+const PH: Record<EntryKind, string> = {
+  date: PLACEHOLDER.date, period: PLACEHOLDER.period, ym: '(작성 필요) 예: 202612', doc: PLACEHOLDER.doc,
+  dateOrPeriod: '(작성 필요) 예: 20261010 또는 20261010-20261014', birth: '(작성 필요) 예: 650506',
+};
 
 /**
  * 날짜·기간·연월·공문번호 입력칸 — 입력칸에서 벗어날 때 표준 형식으로 정리

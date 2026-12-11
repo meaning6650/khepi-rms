@@ -1,6 +1,6 @@
 /**
  * 판별·기한 산정에 쓰는 과제 데이터 (지시서 4장 projects 문서 중 해당 항목)
- * 날짜는 모두 ISO 문자열 "YYYY-MM-DD" (시간대 영향 배제)
+ * 날짜 저장 형식 "YYYY.MM.DD." (2026.12.11. 통일). 판별·기한 함수는 ISO·표준 형식 모두 받아 내부에서 ISO 로 변환
  */
 import type { RegimeKey } from './regimes';
 

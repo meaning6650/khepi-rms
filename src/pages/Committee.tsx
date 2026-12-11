@@ -1,7 +1,8 @@
 import { useState } from 'react';
 import { useAuth } from '../app/auth';
 import s from './Committee.module.css';
-import { Badge, Button, Field, OXSelect, Select, Table, TextInput, ui, useToast, type BadgeTone } from '../components';
+import { AutoField, Badge, Button, Field, OXSelect, Select, Table, TextInput, ui, useToast, type BadgeTone } from '../components';
+import { ageOn, formatDate, parseBirth } from '../domain/fields';
 import { MEETINGS, MEMBERS, REVIEWS, type DummyMember } from '../dummy/committee';
 
 type Cmt = 'research' | 'irb';
@@ -12,9 +13,8 @@ const CMT_LABEL: Record<Cmt, string> = { research: '연구심의위원회', irb:
 /** 임기 만료 3개월 이내 여부 (더미: 문자열 비교) */
 const expiresSoon = (end: string) => end >= TODAY && end <= '2026.12.31.';
 const birthMasked = (b: string) => `${b.slice(0, 2)}****`;
-const birthFull = (b: string) => `19${b.slice(0, 2)}.${b.slice(2, 4)}.${b.slice(4, 6)}.`;
-/** 만 나이 (기준일 2026.09.30.) — 2단계 fields.ts 로 이동 */
-const ageOn = (b: string) => 2026 - (1900 + Number(b.slice(0, 2))) - (b.slice(2) > '0930' ? 1 : 0);
+/** 출생년월 650506 → 1965.05.06. (fields.ts parseBirth, 표준 날짜 형식) */
+const birthFull = (b: string) => formatDate(parseBirth(b, TODAY)) || b;
 const resultTone = (r: string): BadgeTone => (r === '반려' ? 'over' : r.includes('재심의') ? 'late' : 'done');
 
 export function Committee() {
@@ -89,13 +89,15 @@ export function Committee() {
               </div>
               <div className={s.panelBody}>
                 <Field label="성명" auto={mask}><TextInput readOnly={mask} value={mask ? sel.nameMasked : sel.name} onChange={() => {}} /></Field>
-                <Field label="출생년월" hint={mask ? undefined : `만 ${ageOn(sel.birth)}세 (기준일 ${TODAY})`}>
-                  <TextInput readOnly={mask} value={mask ? birthMasked(sel.birth) : birthFull(sel.birth)} onChange={() => {}} />
-                </Field>
+                {mask ? (
+                  <Field label="출생년월"><TextInput readOnly value={birthMasked(sel.birth)} onChange={() => {}} /></Field>
+                ) : (
+                  <BirthField key={sel.id} initial={birthFull(sel.birth)} />
+                )}
                 <Field label="구분"><Select options={['위원장', '위원', '간사']} value={sel.role} onChange={() => {}} /></Field>
                 <Field label="소속"><TextInput value={sel.org} onChange={() => {}} /></Field>
                 <Field label="경력"><TextInput value={sel.career} onChange={() => {}} /></Field>
-                <Field label="임기"><TextInput value={sel.term} placeholder="(작성 필요) 예: 20250101-20261231" onChange={() => {}} /></Field>
+                <TermField key={sel.id} initial={sel.term} />
                 <Field label="위촉권자"><TextInput value={sel.appointer} onChange={() => {}} /></Field>
                 <Field label="정당가입 여부"><OXSelect value={sel.partyMember} onChange={() => {}} /></Field>
               </div>
@@ -139,4 +141,21 @@ export function Committee() {
       )}
     </div>
   );
+}
+
+/** 출생년월 입력: 650506 → 1965.05.06., 연령 자동 계산 (기준일 표기) */
+function BirthField({ initial }: { initial: string }) {
+  const [v, setV] = useState(initial);
+  const iso = parseBirth(v, TODAY);
+  return (
+    <Field label="출생년월" hint={iso ? `만 ${ageOn(iso, TODAY)}세 (기준일 ${TODAY})` : undefined}>
+      <AutoField kind="birth" value={v} onValue={setV} />
+    </Field>
+  );
+}
+
+/** 임기 입력: 기간 표준 형식 YYYY.MM.DD.~YYYY.MM.DD. */
+function TermField({ initial }: { initial: string }) {
+  const [v, setV] = useState(initial);
+  return <Field label="임기"><AutoField kind="period" value={v} onValue={setV} /></Field>;
 }

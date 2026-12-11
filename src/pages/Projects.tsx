@@ -306,6 +306,7 @@ function ItemsTab({ p, form, setForm, result }: {
         <Field label="평가일"><DateCell initial={b ? '2025.10.28.' : ''} /></Field>
         <Field label="평가위원 점수" hint={b ? '평가위원 3명 / 평균 81.3점 / 적격' : undefined}><TextInput defaultValue={b ? '82, 79, 83' : ''} placeholder="(작성 필요) 예: 82, 79, 83" /></Field>
         <Field label="평균점수" auto><TextInput readOnly value={b ? '81.3' : ''} /></Field>
+        <Field label="평가결과서 제출일"><DateCell initial={b ? '2025.12.03.' : ''} /></Field>
         <Field label="연구과제 평가결과서"><DocCell initial={b ? '건강증진연구소-1204(2025.12.03.)' : ''} /></Field>
         <Field label="최종보고서"><OXSelect defaultValue={b ? 'O' : ''} /></Field>
         <Field label="최종보고서 제출 지연 신청"><OXSelect value={delay} onChange={(e) => setDelay(e.target.value)} /></Field>
@@ -314,12 +315,13 @@ function ItemsTab({ p, form, setForm, result }: {
           {delay === 'O' && !delayDocNo.trim() && <div className={ui.fieldNeed}>(작성 필요) 지연 신청 O / 기록물번호 미입력</div>}
         </Field>
         <Field label="최종보고서 제출 공문번호"><DocCell initial={b ? '건강증진연구소-188(2026.02.20.)' : ''} /></Field>
-        <Field label="최종보고서 제출일"><DateCell initial={b ? '2026.02.20.' : ''} /></Field>
+        <Field label="최종보고서 제출일" hint={rk('finalReport.submittedAt')}><DateCell initial={b ? '2026.02.20.' : ''} /></Field>
         <Field label="평가의견 반영 여부"><TextArea placeholder={P.text} /></Field>
       </Section>
       <Section title="공개" color="var(--gold)">
         <Field label="공개 여부"><Select options={['공개', '비공개', '부분공개']} defaultValue={b ? '공개' : ''} /></Field>
         <Field label="홈페이지 게시 기한" auto><TextInput readOnly value={b ? '2026.05.06.' : ''} /></Field>
+        <Field label="공개전환일"><DateCell initial="" /></Field>
         <Field label="홈페이지 등록일"><DateCell initial={b ? '2026.04.28.' : ''} /></Field>
         <Field label="최종보고서(공표)"><OXSelect defaultValue={b ? 'O' : ''} /></Field>
         <Field label="연구결과 평가서"><OXSelect defaultValue={b ? 'O' : ''} /></Field>
@@ -327,6 +329,10 @@ function ItemsTab({ p, form, setForm, result }: {
         <Field label="연구활용 결과보고서"><OXSelect /></Field>
         <Field label="비공개요약서"><OXSelect defaultValue={b ? '해당없음' : ''} /></Field>
         <Field label="비공개 사유"><TextArea placeholder={P.text} /></Field>
+      </Section>
+      <Section title="알리오 공시" color="var(--line)">
+        <Field label="알리오 공시 사유발생일"><DateCell initial="" /></Field>
+        <Field label="알리오 공시일"><DateCell initial="" /></Field>
       </Section>
       <Section title="추가 항목" color="var(--line)">
         <Field label="국회요구자료 제출 여부"><OXSelect /></Field>
