@@ -46,7 +46,11 @@ function cellRaw(v: ExcelJS.CellValue): Raw {
   if (typeof v === 'boolean') return v ? 'O' : 'X';
   const o = v as unknown as Record<string, unknown>;
   if ('richText' in o) return (o.richText as { text: string }[]).map((t) => t.text).join('');
-  if ('formula' in o || 'sharedFormula' in o) return 'result' in o ? cellRaw(o.result as ExcelJS.CellValue) : null; // 계산값 없는 수식 = 빈 칸
+  if ('formula' in o || 'sharedFormula' in o) {
+    // 계산값 없는 수식 = 빈 칸 (계산값이 잘못된 날짜(Invalid Date)인 경우 포함, 2026.12.11.)
+    if (!('result' in o) || (o.result instanceof Date && Number.isNaN(o.result.getTime()))) return null;
+    return cellRaw(o.result as ExcelJS.CellValue);
+  }
   if ('result' in o) return cellRaw(o.result as ExcelJS.CellValue);
   if ('text' in o) return String(o.text);
   if ('error' in o) return null;
