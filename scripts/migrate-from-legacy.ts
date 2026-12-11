@@ -696,36 +696,59 @@ async function main() {
     note(id, `심의승인번호 칸 메모 → 비고 이동: "${no}"`);
     checks.push({ 구분: '심의승인번호 칸 메모', 대상: id, 시트: '-', 행: 'review.no', 내용: `"${no}"`, 조치: '비고 이동, 승인번호 비움, 확인 필요 표시' });
   }
+  // 심의 개최연월 칸 메모도 같은 처리 (B-2023-8·9 "보건복지부 연구심의", 2026.12.11. 결정)
+  for (const id of ['B-2023-8', 'B-2023-9']) {
+    const d = projects.get(id);
+    const ym = d ? getPath(d, 'review.ym') : undefined;
+    if (!d || typeof ym !== 'string' || !ym.trim() || parseYm(ym)) continue;
+    remark(id, 'review.ym', ym);
+    setPath(d, 'review.ym', '');
+    flag(id, 'review.ym', `심의 개최연월 칸 메모 "${ym.slice(0, 30)}" → 비고 이동, 개최연월 확인 필요`);
+    note(id, `심의 개최연월 칸 메모 → 비고 이동: "${ym}"`);
+    checks.push({ 구분: '심의 개최연월 칸 메모', 대상: id, 시트: '-', 행: 'review.ym', 내용: `"${ym}"`, 조치: '비고 이동, 개최연월 비움, 확인 필요 표시' });
+  }
 
-  // 변경 기록 (2026.12.11. 승인): 엑셀 "연구과제변경/통보"·"변경근거" → changes 1회차, 구분 판단 불가면 확인 필요
-  let chMoved = 0, chNone = 0, chUnknown = 0;
+  // 변경 기록 (2026.12.11. 승인·결정): 엑셀 "연구과제변경/통보"·"변경근거" → changes
+  //   공문 1건당 1회차, 회차별 통보일 = 공문 시행일 / 변경 항목은 비우고 확인 필요 표시
+  //   구분 판단 불가 → 확인 필요 / 변경 없음: "해당없음" → changeStatus "해당없음", 빈 칸 → "미입력"
+  let chProjects = 0, chRounds = 0, chNa = 0, chBlank = 0, chUnknown = 0;
   for (const [id, d] of projects) {
     const ch = d.change as { status?: string; basis?: string } | undefined;
     delete d.change;
     const status = (ch?.status ?? '').trim();
     const basis = (ch?.basis ?? '').trim();
-    const noBasis = !basis || /^(x|-|해당없음)$/i.test(basis);
-    if ((!status || /^(x|-|해당없음|해당 없음)$/i.test(status)) && noBasis) { chNone++; d.changes = []; continue; }
+    const noBasis = !basis || /^(x|-|해당없음|해당 없음)$/i.test(basis);
+    const statusNa = /^(x|해당없음|해당 없음)$/i.test(status);
+    if ((!status || statusNa || status === '-') && noBasis) {
+      d.changes = [];
+      if (statusNa || /^(해당없음|해당 없음)$/.test(basis)) { d.changeStatus = '해당없음'; chNa++; } else { d.changeStatus = '미입력'; chBlank++; }
+      continue;
+    }
     const kind = status === '통보' ? '통보' : status === '심의' ? '심의' : '';
-    const first = extractDate(basis);
-    const rec = {
-      ...emptyChange(1), kind,
-      date: kind === '통보' && first ? formatDate(first.iso) : '',
-      noticeDocNo: kind === '심의' || noBasis ? '' : basis,
-      resultDocNo: kind === '심의' && !noBasis ? basis : '',
-      note: `이관: 엑셀 연구과제변경/통보 "${status || '(빈 칸)'}" · 변경근거${noBasis ? ' 없음' : ''} / 변경 항목 미기재`,
-      by: 'migration', at: formatDate(TODAY),
-    };
-    d.changes = [rec];
-    chMoved++;
+    const docs = noBasis ? [''] : basis.split(/\s*,\s*/).filter(Boolean);
+    d.changes = docs.map((doc, k) => {
+      const dt = doc ? extractDate(doc) : null;
+      return {
+        ...emptyChange(k + 1), kind,
+        date: kind !== '심의' && dt ? formatDate(dt.iso) : '',
+        noticeDocNo: kind !== '심의' ? doc : '',
+        resultDocNo: kind === '심의' ? doc : '',
+        note: `이관: 엑셀 연구과제변경/통보 "${status || '(빈 칸)'}"${docs.length > 1 ? ` · 변경근거 ${docs.length}건 중 ${k + 1}번째` : ''}`,
+        by: 'migration', at: formatDate(TODAY),
+      };
+    });
+    d.changeStatus = '있음';
+    chProjects++; chRounds += docs.length;
+    flag(id, 'changes', `변경 기록 ${docs.length}회차 변경 항목 미기재 / 앱에서 항목 선택 시 구분 자동 지정`);
+    checks.push({ 구분: '변경 기록 이관', 대상: id, 시트: '-', 행: 'changes', 내용: `변경/통보 "${status}" / 공문 ${docs.length}건 → ${docs.length}회차`, 조치: '변경 항목 비움, 확인 필요 표시' });
     if (!kind) {
       chUnknown++;
-      flag(id, 'changes', `변경 기록 1회차 구분 판단 불가 (엑셀 변경/통보 "${status || '(빈 칸)'}", 변경근거 "${basis.slice(0, 30)}")`);
-      checks.push({ 구분: '변경 기록 구분', 대상: id, 시트: '-', 행: 'changes', 내용: `변경/통보 "${status}" / 변경근거 "${basis.slice(0, 50)}"`, 조치: '1회차로 이관, 구분 비움, 확인 필요 표시' });
+      flag(id, 'changes', `변경 기록 구분 판단 불가 (엑셀 변경/통보 "${status || '(빈 칸)'}")`);
+      checks.push({ 구분: '변경 기록 구분', 대상: id, 시트: '-', 행: 'changes', 내용: `변경/통보 "${status}" / 변경근거 "${basis.slice(0, 50)}"`, 조치: '구분 비움, 확인 필요 표시' });
     }
   }
-  sheetCounts.push({ 파일: '-', 시트: '(변경 기록)', 데이터행: projects.size, 처리: '엑셀 변경/통보·변경근거 → changes 1회차', 결과: `이관 ${chMoved}건 / 변경 없음 ${chNone}건 / 구분 판단 불가 ${chUnknown}건(확인 필요)` });
-  console.log(`변경 기록: 이관 ${chMoved} / 없음 ${chNone} / 구분 불가 ${chUnknown}`);
+  sheetCounts.push({ 파일: '-', 시트: '(변경 기록)', 데이터행: projects.size, 처리: '엑셀 변경/통보·변경근거 → changes (공문 1건당 1회차)', 결과: `변경 있음 ${chProjects}과제 ${chRounds}회차 / 해당없음 ${chNa}건 / 미입력 ${chBlank}건 / 구분 판단 불가 ${chUnknown}건` });
+  console.log(`변경 기록: ${chProjects}과제 ${chRounds}회차 / 해당없음 ${chNa} / 미입력 ${chBlank} / 구분 불가 ${chUnknown}`);
 
   // IRB 심의 상세 "회차(일자)" + 연도 → 회의 개최일 연결 (2026.12.11. 결정): 원문 유지, 연결 실패만 확인 필요
   {

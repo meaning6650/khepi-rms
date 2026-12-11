@@ -78,6 +78,30 @@ export function summarizeChanges(changes: readonly ChangeRecord[] = []): ChangeS
   };
 }
 
+/**
+ * 변경 기록 상태 (projects.changeStatus, 2026.12.11. 결정)
+ * 있음: 변경 기록 1건 이상 / 해당없음: 변경 없음 확인 (엑셀 "해당없음") / 미입력: 확인 전 (엑셀 빈 칸)
+ */
+export type ChangeStatus = '있음' | '해당없음' | '미입력';
+
+export function changeStatusOf(changes: readonly ChangeRecord[] = [], stored?: string): ChangeStatus {
+  if (changes.length) return '있음';
+  return stored === '해당없음' ? '해당없음' : '미입력';
+}
+
+/** 화면·엑셀 표시: "3건 (심의 1 / 통보 2)" / "해당없음(변경 없음 확인)" / "미입력" */
+export function changeStatusLabel(changes: readonly ChangeRecord[] = [], stored?: string): string {
+  const st = changeStatusOf(changes, stored);
+  if (st === '있음') {
+    const s = summarizeChanges(changes);
+    return `${s.total}건 (심의 ${s.review} / 통보 ${s.notice}${s.unknown ? ` / 미지정 ${s.unknown}` : ''})`;
+  }
+  return st === '해당없음' ? '해당없음(변경 없음 확인)' : '미입력';
+}
+
+/** 서식 표시 (시안 08) */
+export const CHANGE_FORM_TEXT: Record<ChangeKind, string> = { 심의: '서식 제8호 신청서 / 제9호 통지서', 통보: '서식 제10호 변경내역서' };
+
 /** 변경 기록 저장 시 과제 본문에 반영할 값 */
 export type ChangeEffect = { periodFinal?: string; pi?: string };
 

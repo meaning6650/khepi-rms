@@ -45,3 +45,5 @@
 .flagList { margin: 6px 0 0; padding-left: 18px; }
 .flagList li { margin: 2px 0; }
 .flagList b { margin-right: 6px; }
+.changeLine { display: flex; gap: 8px; }
+.changeLine input { flex: 1; }

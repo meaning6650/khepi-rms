@@ -11,7 +11,7 @@ import { PROJECTS, TYPE_LABEL, TYPE_SHORT, FILES_B20253, FILE_CATEGORIES, HISTOR
 import { PRE_REGULATION_LABEL, REGIMES, compareExcelRegime, determineRegime, regimeResultLabel, regimeTitle, type RegimeResult } from '../domain/regimes';
 import { ProgressTab } from './Progress';
 import { ChangesTab } from './Changes';
-import type { ChangeRecord } from '../domain/changes';
+import { changeStatusLabel, type ChangeRecord } from '../domain/changes';
 
 const TYPE_COLOR: Record<ProjectType, string> = { A: 'var(--type-a)', B: 'var(--type-b)', C: 'var(--type-c)' };
 const P = {
@@ -134,6 +134,7 @@ function Detail({ p }: { p: DummyProject }) {
   });
   const [pi, setPi] = useState(p.pi);
   const [changes, setChanges] = useState<ChangeRecord[]>(p.changes ?? []);
+  const [changeStatus, setChangeStatus] = useState<string | undefined>(p.changeStatus);
   const { period, reg: result, dues } = useDerived(p, form);
   const reg = result.status === 'ok' ? REGIMES[result.regime] : null;
   const mismatch = compareExcelRegime(result.regime, p.excelRegime);
@@ -192,7 +193,7 @@ function Detail({ p }: { p: DummyProject }) {
 
       {tab === '항목' && (
         <>
-          <ItemsTab p={p} form={form} setForm={setForm} result={result} />
+          <ItemsTab p={p} form={form} setForm={setForm} result={result} changeText={changeStatusLabel(changes, changeStatus)} onOpenChanges={() => setTab('변경 이력')} />
           <div className={s.saveBar}>
             <Button onClick={() => setDrawer(true)}>변경내역 확인</Button>
             <Button variant="primary" onClick={() => toast('저장: 5단계(데이터 연결) 이후 제공')}>저장</Button>
@@ -202,8 +203,14 @@ function Detail({ p }: { p: DummyProject }) {
       {tab === '진행 프로세스' && <ProgressTab p={p} />}
       {tab === '변경 이력' && (
         <ChangesTab
+          summary={{
+            pi, org: p.org, periodInitial: form.periodInitial, periodFinal: form.periodFinal || form.periodInitial,
+            endDate: period ? formatDate(period.end) : '', dues,
+          }}
           changes={changes}
-          current={{ period: form.periodFinal || form.periodInitial, pi }}
+          changeStatus={changeStatus}
+          onStatus={setChangeStatus}
+          onRemove={(i) => setChanges((prev) => prev.filter((_, j) => j !== i).map((c, k) => ({ ...c, seq: k + 1 })))}
           onAdd={(c, e) => {
             setChanges((prev) => [...prev, c]);
             // 연구기간 변경 → 연구기간(최종)·종료일 갱신(기한 재계산) / 연구책임자 변경(심의 승인) → 연구책임자 갱신
@@ -275,7 +282,8 @@ function Section({ title, color, children }: { title: string; color: string; chi
   );
 }
 
-function ItemsTab({ p, form, setForm, result }: {
+function ItemsTab({ p, form, setForm, result, changeText, onOpenChanges }: {
+  changeText: string; onOpenChanges: () => void;
   p: DummyProject; form: FormState; setForm: (f: (prev: FormState) => FormState) => void; result: RegimeResult;
 }) {
   const b = p.id === 'B-2025-3';
@@ -322,8 +330,12 @@ function ItemsTab({ p, form, setForm, result }: {
       <Section title="진행" color="var(--black)">
         <Field label="착수보고" hint={rk('reports.kickoff')}><DocCell initial={dv('reports.kickoff', b ? '건강증진연구소-512(2025.04.30.)' : '')} external={ext('reports.kickoff')} /></Field>
         <Field label="중간보고" hint={rk('reports.interim')}><DocCell initial={dv('reports.interim', '')} external={ext('reports.interim')} /></Field>
-        <Field label="연구과제 변경/통보"><OXSelect /></Field>
-        <Field label="변경 근거"><DocCell initial="" /></Field>
+        <Field label="연구과제 변경" auto hint="회차별 기록은 변경 이력 탭 (제22조)">
+          <div className={s.changeLine}>
+            <TextInput readOnly value={changeText} />
+            <Button onClick={onOpenChanges}>변경 이력 보기</Button>
+          </div>
+        </Field>
         <Field label="종료보고" hint={rk('reports.final')}><DocCell initial={b ? '건강증진연구소-1302(2025.11.04.)' : ''} /></Field>
       </Section>
       <Section title="평가·결과물" color="var(--orange)">

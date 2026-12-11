@@ -38,6 +38,8 @@ export type DummyProject = {
   externalDocs?: string[];
   /** 연구과제 변경 기록 (회차별) */
   changes?: ChangeRecord[];
+  /** 변경 기록 상태 (변경 기록 없을 때 해당없음 / 미입력 구분) */
+  changeStatus?: '있음' | '해당없음' | '미입력';
   /** 견본 공문번호 값 { 항목 경로: 값 } */
   docValues?: Record<string, string>;
 };
@@ -84,6 +86,7 @@ export const PROJECTS: DummyProject[] = [
     budget: 20000000, regime: 'R2025', regimeBasis: '연구종료일 2026.11.30. / 2025.8.11. 이후 종료 과제 해당',
     reviewNo: '2601-03', reviewYm: '2026.01.', reviewResult: '승인',
     nextStep: '연구과제 평가', nextDue: '2026.11.30.', nextStatus: 'D-61', nextTone: 'neutral',
+    changeStatus: '해당없음',
   },
   {
     id: 'C-2026-1', type: 'C', title: '금연지원서비스 효과성 분석 (수탁)', reviewName: '심의X',

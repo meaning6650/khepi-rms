@@ -37,6 +37,8 @@ export type ProjectInput = {
   externalDocs?: string[];
   /** 연구과제 변경 기록 (회차별, 건수 제한 없음, 2026.12.11.) — domain/changes.ts */
   changes?: ChangeRecord[];
+  /** 변경 기록 상태: 있음 / 해당없음(변경 없음 확인) / 미입력 — domain/changes.ts changeStatusOf */
+  changeStatus?: '있음' | '해당없음' | '미입력';
 };
 
 export type ReviewFlag = { field: string; message: string };

@@ -1,12 +1,73 @@
-.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
-.headText { font-size: 13px; color: var(--muted); }
-.muted { color: var(--muted); font-size: 12px; }
-.before { color: var(--muted); text-decoration: line-through; font-size: 12px; }
-.docs { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
-.dl { display: inline-block; min-width: 30px; color: var(--muted); margin-right: 4px; }
-.need { color: var(--orange-text); }
-.warn { font-size: 13px; }
-.form { display: flex; flex-direction: column; gap: 4px; }
-.group { border: 1px solid var(--line); border-radius: var(--radius-ctl); padding: 8px 12px 10px; margin: 0 0 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
-.group legend { font-weight: 700; font-size: 13px; padding: 0 4px; }
-.check { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+/* 시안 08 "연구과제 변경 기록 체험" 기준 */
+.wrap { margin-top: 16px; display: flex; flex-direction: column; gap: 20px; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 24px 28px; display: flex; flex-direction: column; gap: 16px; }
+.num { font-variant-numeric: tabular-nums; }
+.lbl { font-size: 13px; color: var(--muted); font-weight: 500; }
+.muted { font-size: 12px; color: var(--muted); }
+.muted13 { font-size: 13px; color: var(--muted); }
+.strong { font-weight: 600; }
+.grow { flex-grow: 1; }
+
+.info { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 20px; }
+.info > div { display: flex; flex-direction: column; gap: 4px; }
+.val { font-size: 15px; font-weight: 500; border-radius: 4px; padding: 0 4px; margin-left: -4px; align-self: flex-start; transition: background .3s; }
+.hit { background: #FFF3B0; }
+.dues { display: flex; gap: 24px; flex-wrap: wrap; padding: 14px 18px; background: #F4F8F6; border: 1px solid #CFE6DA; border-radius: 10px; font-size: 14px; }
+.duesHead { font-weight: 600; color: var(--green-dark); }
+.dues .muted { font-size: 14px; }
+
+.cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.sum { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 16px 20px; display: flex; flex-direction: column; gap: 4px; }
+.sumNum { font-size: 24px; font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.list { padding: 24px; }
+.listHead { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.h2 { margin: 0; font-size: 17px; font-weight: 700; }
+.help { font-size: 12px; color: var(--muted); }
+.btn, .btnPri { font-family: inherit; font-size: 14px; font-weight: 500; height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #C9D0CB; background: #fff; color: var(--ink); display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+.btnPri { background: var(--green); border-color: var(--green); color: #fff; }
+.toast { padding: 12px 16px; border-radius: 8px; background: var(--green-soft); color: var(--green-dark); font-size: 14px; font-weight: 500; }
+.empty { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border: 1px dashed var(--line); border-radius: 10px; font-size: 14px; color: var(--muted); }
+
+.chip { display: inline-flex; align-items: center; height: 24px; padding: 0 10px; border-radius: 12px; font-size: 12px; font-weight: 600; }
+.kindChip { border-radius: 4px; }
+.chipSim { background: var(--green); color: #fff; }
+.chipTon { background: var(--orange-soft); color: var(--orange-text); }
+.chipNone { background: #EEF1EF; color: var(--muted); }
+.chipNa { background: var(--green-soft); color: var(--green-dark); }
+
+.round { display: grid; grid-template-columns: 72px 1fr; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: #fff; }
+.bar { color: #fff; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 12px 0; }
+.bar span { font-size: 12px; opacity: .85; }
+.bar b { font-size: 26px; font-weight: 700; }
+.barSim { background: var(--green); }
+.barTon { background: var(--orange); }
+.barNone { background: #9AA39E; }
+.roundBody { padding: 18px 22px; display: flex; flex-direction: column; gap: 12px; }
+.roundHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.items { font-size: 14px; font-weight: 600; }
+.del { font-family: inherit; font-size: 13px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #E8C4C1; background: #fff; color: var(--red-text); cursor: pointer; }
+.ba { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; font-size: 14px; }
+.ba > div { display: flex; flex-direction: column; gap: 4px; }
+.docs { display: flex; flex-direction: column; gap: 6px; }
+.docRow { display: flex; align-items: center; gap: 10px; padding: 9px 14px; background: #F6F8F7; border-radius: 8px; font-size: 14px; }
+.docLabel { width: 130px; flex-shrink: 0; font-size: 13px; color: var(--muted); }
+.needText { color: var(--red-text); }
+.note { font-size: 13px; color: var(--muted); }
+
+.add { border: 2px dashed var(--green); border-radius: 12px; background: #FBFDFC; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+.addHead { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.addTitle { font-size: 16px; font-weight: 700; }
+.checks { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 24px; padding: 14px 16px; background: #fff; border: 1px solid var(--line); border-radius: 10px; }
+.checks > div { display: flex; flex-direction: column; }
+.checks .lbl { margin-bottom: 4px; }
+.ck { font-family: inherit; display: flex; align-items: center; gap: 8px; font-size: 14px; height: 34px; border: 0; background: transparent; padding: 0; cursor: pointer; color: var(--ink); text-align: left; }
+.box { width: 18px; height: 18px; border-radius: 4px; border: 2px solid #9AA39E; background: #fff; display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; flex-shrink: 0; color: #fff; font-size: 12px; font-weight: 700; }
+.boxOn { background: var(--green); border-color: var(--green); }
+.kindRow { display: flex; align-items: center; gap: 10px; font-size: 14px; }
+.kindRow .muted { font-size: 14px; }
+.grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.fld { display: flex; flex-direction: column; gap: 6px; }
+.err { font-size: 13px; color: var(--red-text); }
+.addFoot { display: flex; justify-content: flex-end; gap: 8px; }
+.guide { font-size: 13px; color: var(--muted); line-height: 1.7; }

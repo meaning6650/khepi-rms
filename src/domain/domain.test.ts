@@ -11,7 +11,7 @@ import {
   COMMITTEE_EVAL_NOTE, REFERENCE_LABEL, checkEvaluation, committeeEvalNote, computeStages, referenceRecords, summarize, type StageResult,
 } from './stages';
 import { flowFor } from './flow';
-import { autoBefore, changeEffect, emptyChange, kindOf, summarizeChanges } from './changes';
+import { autoBefore, changeEffect, changeStatusLabel, emptyChange, kindOf, summarizeChanges } from './changes';
 import type { ProjectInput } from './types';
 
 const TODAY = '2026-10-01';
@@ -585,5 +585,15 @@ describe('변경 기록 (제22조, 2026.12.11.)', () => {
   it('변경 전 자동 입력', () => {
     expect(autoBefore(['period'], { period: '2025.04.07.~2025.10.31.', pi: '김하늘' })).toBe('2025.04.07.~2025.10.31.');
     expect(autoBefore(['pi'], { period: '', pi: '김하늘' })).toBe('김하늘');
+  });
+});
+
+describe('변경 기록 상태 (2026.12.11.)', () => {
+  it('있음 / 해당없음 / 미입력 구분', () => {
+    expect(changeStatusLabel([], '해당없음')).toBe('해당없음(변경 없음 확인)');
+    expect(changeStatusLabel([], '미입력')).toBe('미입력');
+    expect(changeStatusLabel([])).toBe('미입력');
+    const c = { ...emptyChange(1), kind: '통보' as const };
+    expect(changeStatusLabel([c], '해당없음')).toBe('1건 (심의 0 / 통보 1)');
   });
 });
