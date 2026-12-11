@@ -42,7 +42,7 @@ async function seed(membersPrivateEnabled = false) {
     await setDoc(doc(db, 'config/access'), {
       admins: [USERS.admin], editors: [USERS.editor], viewers: [USERS.viewer], membersPrivateEnabled,
     });
-    await setDoc(doc(db, 'projects/B-2025-3'), { type: 'B', title: '테스트 과제' });
+    await setDoc(doc(db, 'projects/B-2025-3'), { type: 'B', title: '테스트 과제', changes: [{ seq: 1, kind: '통보' }, { seq: 2, kind: '심의' }] });
     await setDoc(doc(db, 'projects/B-2025-3/history/h1'), { field: 'title', before: '', after: '테스트 과제', by: USERS.editor });
     await setDoc(doc(db, 'projects/B-2025-3/files/f1'), { name: 'B-2025-3_계획서_20250310_계획서.pdf' });
     await setDoc(doc(db, 'committees/research/members/m1'), { nameMasked: '강○람' });
@@ -115,6 +115,11 @@ matrix('과제 projects', '읽기', only(...MEMBERS), (c) => getDoc(doc(c.firest
 matrix('과제 projects', '수정', only(...EDITORS), (c) => updateDoc(doc(c.firestore(), 'projects/B-2025-3'), { title: '수정' }));
 matrix('과제 projects', '신규 등록', only(...EDITORS), (c) => setDoc(doc(c.firestore(), 'projects/A-2026-9'), { type: 'A' }));
 matrix('과제 projects', '삭제', only('admin'), (c) => deleteDoc(doc(c.firestore(), 'projects/B-2025-3')));
+matrix('변경 기록 changes', '회차 추가', only(...EDITORS), (c) => updateDoc(doc(c.firestore(), 'projects/B-2025-3'), {
+  changes: [{ seq: 1, kind: '통보' }, { seq: 2, kind: '심의' }, { seq: 3, kind: '통보' }] }));
+matrix('변경 기록 changes', '회차 수정', only(...EDITORS), (c) => updateDoc(doc(c.firestore(), 'projects/B-2025-3'), {
+  changes: [{ seq: 1, kind: '통보', items: ['period'] }, { seq: 2, kind: '심의' }] }));
+matrix('변경 기록 changes', '회차 삭제', only('admin'), (c) => updateDoc(doc(c.firestore(), 'projects/B-2025-3'), { changes: [{ seq: 1, kind: '통보' }] }));
 
 matrix('수정 이력 history', '읽기', only(...MEMBERS), (c) => getDoc(doc(c.firestore(), 'projects/B-2025-3/history/h1')));
 matrix('수정 이력 history', '추가 (작성자 본인 이메일)', only(...EDITORS), (c, role) =>

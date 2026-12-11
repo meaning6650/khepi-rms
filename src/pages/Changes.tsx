@@ -8,45 +8,43 @@ import {
 import { formatDateTime, formatPeriod, parsePeriod } from '../domain/fields';
 import { useAuth } from '../app/auth';
 
-type Summary = { pi: string; org: string; periodInitial: string; periodFinal: string; endDate: string; dues: string[] };
-
 type Props = {
-  summary: Summary;
   changes: ChangeRecord[];
   changeStatus?: string;
-  onAdd: (c: ChangeRecord, effect: ChangeEffect) => void;
+  current: { period: string; pi: string };
+  isAdmin: boolean;
+  /** index = null → 추가, 숫자 → 해당 회차 수정 */
+  onSave: (index: number | null, c: ChangeRecord, effect: ChangeEffect) => void;
   onRemove: (index: number) => void;
   onStatus: (st: ChangeStatus) => void;
 };
 
 /**
  * 변경 이력 탭 — 시안 08 "연구과제 변경 기록 체험" 기준 (projects.changes, 제22조)
- * 과제 요약(연구책임자·연구기간·주요 기한, 저장 시 갱신 값 강조) → 요약 카드 4개 → 회차 카드 → 변경 추가 입력 카드
+ * 요약 카드 4개 → 회차 카드([수정]·[삭제: 관리자]) → 변경 추가·수정 입력 카드
+ * 저장으로 바뀐 연구책임자·연구기간·기한 강조는 상단 과제 머리 카드에 표시 (2026.12.11.)
  */
-export function ChangesTab({ summary, changes, changeStatus, onAdd, onRemove, onStatus }: Props) {
+export function ChangesTab({ changes, changeStatus, current, isAdmin, onSave, onRemove, onStatus }: Props) {
   const [open, setOpen] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
-  const [hit, setHit] = useState({ pi: false, period: false });
   const sum = summarizeChanges(changes);
   const status = changeStatusOf(changes, changeStatus);
 
+  const save = (index: number | null) => (c: ChangeRecord) => {
+    const e = changeEffect(c);
+    const n = index === null ? changes.length + 1 : index + 1;
+    const msgs = [index === null ? `${n}회 변경 저장` : `${n}회 변경 수정`];
+    if (c.items.includes('period')) msgs.push(e.periodFinal ? `연구기간(최종) ${e.periodFinal} 반영 → 기한 재계산` : '변경 후 기간 형식 확인 필요 → 연구기간 미반영');
+    if (e.pi) msgs.push(`연구책임자 ${e.pi} 반영`);
+    onSave(index, c, e);
+    setMsg(msgs.join(' / '));
+    setOpen(false);
+    setEditing(null);
+  };
+
   return (
     <div className={s.wrap}>
-      {/* 과제 요약 */}
-      <section className={s.card}>
-        <div className={s.info}>
-          <div><span className={s.lbl}>연구책임자</span><span className={`${s.val} ${hit.pi ? s.hit : ''}`}>{summary.pi}</span></div>
-          <div><span className={s.lbl}>연구기관</span><span className={s.val}>{summary.org}</span></div>
-          <div><span className={s.lbl}>연구기간(최초)</span><span className={`${s.val} ${s.num}`}>{summary.periodInitial || '-'}</span></div>
-          <div><span className={s.lbl}>연구기간(최종)</span><span className={`${s.val} ${s.num} ${s.strong} ${hit.period ? s.hit : ''}`}>{summary.periodFinal || '-'}</span></div>
-        </div>
-        <div className={s.dues}>
-          <span className={s.duesHead}>주요 기한</span>
-          {summary.dues.length ? summary.dues.map((d) => <span key={d} className={s.num}>{d}</span>) : <span>-</span>}
-          <span className={s.muted}>{summary.endDate ? `연구종료일 ${summary.endDate} 기준 자동 계산` : '연구종료일 미입력'}</span>
-        </div>
-      </section>
-
       {/* 요약 카드 */}
       <div className={s.cards}>
         <div className={s.sum}><span className={s.lbl}>변경 전체</span><span className={s.sumNum}>{sum.total}건</span></div>
@@ -61,7 +59,7 @@ export function ChangesTab({ summary, changes, changeStatus, onAdd, onRemove, on
           <h2 className={s.h2}>연구과제 변경 기록</h2>
           <span className={s.help}>심의: 위원회 심의 후 결과 통지 / 통보: 총괄책임자 승인 후 위원회 통보 (제22조)</span>
           <span className={s.grow} />
-          {!open && <button className={s.btnPri} type="button" onClick={() => { setOpen(true); setMsg(''); }}>+ 변경 추가</button>}
+          {!open && editing === null && <button className={s.btnPri} type="button" onClick={() => { setOpen(true); setMsg(''); }}>+ 변경 추가</button>}
         </div>
 
         {msg && <div className={s.toast} role="status">{msg}</div>}
@@ -77,39 +75,29 @@ export function ChangesTab({ summary, changes, changeStatus, onAdd, onRemove, on
           </div>
         )}
 
-        {changes.map((c, i) => (
-          <RoundCard key={`${c.seq}-${i}`} c={c} n={i + 1} onRemove={() => { onRemove(i); setMsg(`${i + 1}회 변경 기록 삭제`); }} />
-        ))}
-
-        {open && (
-          <AddCard
-            n={changes.length + 1}
-            current={{ period: summary.periodFinal, pi: summary.pi }}
-            onCancel={() => setOpen(false)}
-            onSave={(c) => {
-              const e = changeEffect(c);
-              const msgs = [`${changes.length + 1}회 변경 저장`];
-              if (c.items.includes('period')) msgs.push(e.periodFinal ? `연구기간(최종) ${e.periodFinal} 반영 → 기한 재계산` : '변경 후 기간 형식 확인 필요 → 연구기간 미반영');
-              if (e.pi) msgs.push(`연구책임자 ${e.pi} 반영`);
-              onAdd(c, e);
-              setHit({ pi: !!e.pi, period: !!e.periodFinal });
-              setMsg(msgs.join(' / '));
-              setOpen(false);
-            }}
+        {changes.map((c, i) => (editing === i ? (
+          <AddCard key={`edit-${i}`} n={i + 1} initial={c} current={current} onCancel={() => setEditing(null)} onSave={save(i)} />
+        ) : (
+          <RoundCard
+            key={`${c.seq}-${i}`} c={c} n={i + 1} isAdmin={isAdmin}
+            onEdit={editing === null && !open ? () => { setEditing(i); setMsg(''); } : undefined}
+            onRemove={() => { onRemove(i); setMsg(`${i + 1}회 변경 기록 삭제`); }}
           />
-        )}
+        )))}
+
+        {open && <AddCard n={changes.length + 1} current={current} onCancel={() => setOpen(false)} onSave={save(null)} />}
       </section>
 
       <div className={s.guide}>
-        입력 순서 / ① + 변경 추가 → ② 변경 항목 체크(연구기간 변경 체크 시 변경 전 자동 입력) → ③ 변경 후 입력(예: 2025040720260228) →
-        ④ 공문번호 입력(예: 건강증진연구소-1450 20261010) → ⑤ 저장 → 위쪽 연구기간(최종)·주요 기한 자동 갱신 / 심의 항목 체크 시 구분 "심의"로 전환
+        입력 순서 / ① + 변경 추가(또는 회차 [수정]) → ② 변경 항목 체크(연구기간 변경 체크 시 변경 전 자동 입력) → ③ 변경 후 입력(예: 2025040720260228) →
+        ④ 공문번호 입력(예: 건강증진연구소-1450 20261010) → ⑤ 저장 → 위쪽 과제 머리 카드의 연구기간·주요 기한 자동 갱신(노란 강조) / 심의 항목 체크 시 구분 "심의"로 전환
       </div>
     </div>
   );
 }
 
 /** 회차 카드 */
-function RoundCard({ c, n, onRemove }: { c: ChangeRecord; n: number; onRemove: () => void }) {
+function RoundCard({ c, n, isAdmin, onEdit, onRemove }: { c: ChangeRecord; n: number; isAdmin: boolean; onEdit?: () => void; onRemove: () => void }) {
   const sim = c.kind === '심의';
   const need = (v: string) => (v ? (/^\S+-\d+$/.test(v) ? { val: `${v}  (시행일 필요)`, bad: true } : { val: v, bad: false }) : { val: '(작성 필요)', bad: true });
   const docs = sim
@@ -132,7 +120,10 @@ function RoundCard({ c, n, onRemove }: { c: ChangeRecord; n: number; onRemove: (
           <span className={s.items}>{c.items.length ? c.items.map(itemLabel).join(', ') : <span className={s.needText}>변경 항목 미기재 / 확인 필요</span>}</span>
           <span className={s.grow} />
           <span className={s.muted}>{c.kind ? CHANGE_FORM_TEXT[c.kind] : '구분 미지정'}</span>
-          <button className={s.del} type="button" onClick={onRemove}>삭제</button>
+          <button className={s.btnSm} type="button" onClick={onEdit} disabled={!onEdit}>수정</button>
+          {isAdmin
+            ? <button className={s.del} type="button" onClick={() => { if (window.confirm(`${n}회 변경 기록을 삭제할까요?`)) onRemove(); }}>삭제</button>
+            : <span className={s.tip} title="삭제는 관리자만 가능"><button className={s.del} type="button" disabled>삭제</button></span>}
         </div>
         <div className={s.ba}>
           <div><span className={s.lbl}>변경 전</span><span className={s.num}>{c.before || '-'}</span></div>
@@ -150,12 +141,12 @@ function RoundCard({ c, n, onRemove }: { c: ChangeRecord; n: number; onRemove: (
 }
 
 /** 변경 추가 입력 카드 */
-function AddCard({ n, current, onCancel, onSave }: {
-  n: number; current: { period: string; pi: string }; onCancel: () => void; onSave: (c: ChangeRecord) => void;
+function AddCard({ n, initial, current, onCancel, onSave }: {
+  n: number; initial?: ChangeRecord; current: { period: string; pi: string }; onCancel: () => void; onSave: (c: ChangeRecord) => void;
 }) {
   const toast = useToast();
   const email = useAuth().user?.email?.toLowerCase() ?? '';
-  const [f, setF] = useState<ChangeRecord>({ ...emptyChange(n), reviewResult: '승인' });
+  const [f, setF] = useState<ChangeRecord>(initial ? { ...initial, reviewResult: initial.reviewResult || '승인' } : { ...emptyChange(n), reviewResult: '승인' });
   const [err, setErr] = useState('');
   const set = <K extends keyof ChangeRecord>(k: K) => (v: ChangeRecord[K]) => { setErr(''); setF((p) => ({ ...p, [k]: v })); };
   const kind = kindOf(f.items);
@@ -183,7 +174,9 @@ function AddCard({ n, current, onCancel, onSave }: {
     onSave({
       ...f, kind,
       after: p ? formatPeriod(p) : f.after, before: bp ? formatPeriod(bp) : f.before,
-      ...(isSim ? { date: '', noticeDocNo: '' } : { requestDocNo: '', reviewResult: '', reviewNo: '', resultDocNo: '' }),
+      // 새 기록만 다른 구분 칸 비움 (수정 시 이관 공문번호 등 기존 값 보존)
+      ...(initial ? {} : isSim ? { date: '', noticeDocNo: '' } : { requestDocNo: '', reviewResult: '', reviewNo: '', resultDocNo: '' }),
+      reviewResult: isSim ? f.reviewResult : (initial?.reviewResult && kindOf(initial.items) === '심의' ? initial.reviewResult : ''),
       by: email, at: formatDateTime(new Date()),
     });
   };
@@ -199,7 +192,7 @@ function AddCard({ n, current, onCancel, onSave }: {
 
   return (
     <article className={s.add}>
-      <div className={s.addHead}><span className={s.addTitle}>변경 {n}회 추가</span><span className={s.muted13}>변경 항목 선택 / 구분 자동 지정</span></div>
+      <div className={s.addHead}><span className={s.addTitle}>변경 {n}회 {initial ? '수정' : '추가'}</span><span className={s.muted13}>{initial && !initial.items.length ? '이관 회차 / 변경 항목 선택 시 구분 자동 지정, 저장하면 확인 필요 해제' : '변경 항목 선택 / 구분 자동 지정'}</span></div>
       <div className={s.checks}>
         <div><span className={s.lbl}>심의 대상 (제22조 제1항)</span>{CHANGE_ITEMS.filter((i) => i.kind === '심의').map(box)}</div>
         <div><span className={s.lbl}>통보 대상 (제22조 제3항)</span>{CHANGE_ITEMS.filter((i) => i.kind === '통보').map(box)}</div>

@@ -710,7 +710,7 @@ async function main() {
 
   // 변경 기록 (2026.12.11. 승인·결정): 엑셀 "연구과제변경/통보"·"변경근거" → changes
   //   공문 1건당 1회차, 회차별 통보일 = 공문 시행일 / 변경 항목은 비우고 확인 필요 표시
-  //   구분 판단 불가 → 확인 필요 / 변경 없음: "해당없음" → changeStatus "해당없음", 빈 칸 → "미입력"
+  //   구분 판단 불가 → 확인 필요 / 변경 없음: "해당없음"·변경근거 "X" → changeStatus "해당없음", 빈 칸 → "미입력"
   let chProjects = 0, chRounds = 0, chNa = 0, chBlank = 0, chUnknown = 0;
   for (const [id, d] of projects) {
     const ch = d.change as { status?: string; basis?: string } | undefined;
@@ -721,7 +721,8 @@ async function main() {
     const statusNa = /^(x|해당없음|해당 없음)$/i.test(status);
     if ((!status || statusNa || status === '-') && noBasis) {
       d.changes = [];
-      if (statusNa || /^(해당없음|해당 없음)$/.test(basis)) { d.changeStatus = '해당없음'; chNa++; } else { d.changeStatus = '미입력'; chBlank++; }
+      // 변경근거 "X" = 변경 없음으로 판단 (2026.12.11. 결정: 2019~2024 과제 45건, 변경/통보 칸 미사용 시기)
+      if (statusNa || /^(x|해당없음|해당 없음)$/i.test(basis)) { d.changeStatus = '해당없음'; chNa++; } else { d.changeStatus = '미입력'; chBlank++; }
       continue;
     }
     const kind = status === '통보' ? '통보' : status === '심의' ? '심의' : '';

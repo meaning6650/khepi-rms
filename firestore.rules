@@ -25,6 +25,9 @@ service cloud.firestore {
       return signedIn() && exists(/databases/$(database)/documents/config/access)
         && email() in access().admins;
     }
+    function changesNotReduced() {
+      return request.resource.data.get('changes', []).size() >= resource.data.get('changes', []).size();
+    }
     function isEditor() {
       return isAdmin() || (signedIn() && exists(/databases/$(database)/documents/config/access)
         && email() in access().editors);
@@ -51,7 +54,9 @@ service cloud.firestore {
 
     match /projects/{projectId} {
       allow read: if isMember();
-      allow create, update: if isEditor();
+      allow create: if isEditor();
+      // 변경 기록(changes) 회차 삭제는 관리자만: 편집자는 회차 수를 줄일 수 없음 (추가·수정은 가능, 2026.12.11.)
+      allow update: if isAdmin() || (isEditor() && changesNotReduced());
       allow delete: if isAdmin();
 
       // 수정 이력: 추가만 (수정·삭제 금지), 작성자(by)는 본인 이메일(소문자)

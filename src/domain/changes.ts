@@ -99,6 +99,19 @@ export function changeStatusLabel(changes: readonly ChangeRecord[] = [], stored?
   return st === '해당없음' ? '해당없음(변경 없음 확인)' : '미입력';
 }
 
+/** 수정 이력 기록용 한 줄 요약 */
+export function changeSummaryText(c: ChangeRecord | undefined): string {
+  if (!c) return '';
+  const docs = c.kind === '심의'
+    ? [c.requestDocNo && `신청 ${c.requestDocNo}`, c.reviewResult && `${c.reviewResult}${c.reviewNo ? ` ${c.reviewNo}` : ''}`, c.resultDocNo && `결과 ${c.resultDocNo}`]
+    : [c.date && `통보일 ${c.date}`, c.noticeDocNo && `통보 ${c.noticeDocNo}`];
+  return [c.kind || '미지정', c.items.length ? c.items.map(itemLabel).join('·') : '항목 미기재',
+    (c.before || c.after) && `${c.before || '-'} → ${c.after || '-'}`, ...docs, c.note && `비고 ${c.note}`].filter(Boolean).join(' / ');
+}
+
+/** 이관 회차 확인 필요 해제 조건: 모든 회차에 변경 항목·구분이 있음 */
+export const changesComplete = (changes: readonly ChangeRecord[]) => changes.every((c) => c.items.length > 0 && !!c.kind);
+
 /** 서식 표시 (시안 08) */
 export const CHANGE_FORM_TEXT: Record<ChangeKind, string> = { 심의: '서식 제8호 신청서 / 제9호 통지서', 통보: '서식 제10호 변경내역서' };
 

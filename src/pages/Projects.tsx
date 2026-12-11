@@ -11,7 +11,9 @@ import { PROJECTS, TYPE_LABEL, TYPE_SHORT, FILES_B20253, FILE_CATEGORIES, HISTOR
 import { PRE_REGULATION_LABEL, REGIMES, compareExcelRegime, determineRegime, regimeResultLabel, regimeTitle, type RegimeResult } from '../domain/regimes';
 import { ProgressTab } from './Progress';
 import { ChangesTab } from './Changes';
-import { changeStatusLabel, type ChangeRecord } from '../domain/changes';
+import { changeStatusLabel, changeSummaryText, changesComplete, type ChangeRecord } from '../domain/changes';
+import { useAuth } from '../app/auth';
+import { formatDateTime } from '../domain/fields';
 
 const TYPE_COLOR: Record<ProjectType, string> = { A: 'var(--type-a)', B: 'var(--type-b)', C: 'var(--type-c)' };
 const P = {
@@ -135,6 +137,15 @@ function Detail({ p }: { p: DummyProject }) {
   const [pi, setPi] = useState(p.pi);
   const [changes, setChanges] = useState<ChangeRecord[]>(p.changes ?? []);
   const [changeStatus, setChangeStatus] = useState<string | undefined>(p.changeStatus);
+  const [flags, setFlags] = useState(p.reviewFlags ?? []);
+  const [history, setHistory] = useState(p.id === 'B-2025-3' ? HISTORY_B20253 : []);
+  /** 변경 저장으로 바뀐 값 강조 (머리 카드 연구책임자·연구기간·주요 기한) */
+  const [hit, setHit] = useState({ pi: false, period: false });
+  const auth = useAuth();
+  const isAdmin = auth.role === 'admin';
+  const who = auth.user?.displayName || auth.user?.email || '';
+  const logHistory = (field: string, before: string, after: string) =>
+    setHistory((h) => [{ at: formatDateTime(new Date()), by: who, field, before, after }, ...h]);
   const { period, reg: result, dues } = useDerived(p, form);
   const reg = result.status === 'ok' ? REGIMES[result.regime] : null;
   const mismatch = compareExcelRegime(result.regime, p.excelRegime);
@@ -146,14 +157,14 @@ function Detail({ p }: { p: DummyProject }) {
           <span className={s.idBadge} style={{ background: TYPE_COLOR[p.type] }}>{p.id}</span>
           <Badge tone="neutral">{TYPE_LABEL[p.type]}</Badge>
           {reg ? <Badge tone="done">{reg.label}</Badge> : <Badge tone="conditional">{result.status === 'pre' ? '규정 시행 전' : result.status === 'excluded' ? '판별 제외' : '판별 불가'}</Badge>}
-          {!!p.reviewFlags?.length && <Badge tone="over">확인 필요 {p.reviewFlags.length}</Badge>}
+          {!!flags.length && <Badge tone="over">확인 필요 {flags.length}</Badge>}
         </div>
         <h1 className={s.h1}>{p.title}</h1>
         <div className={s.info}>
-          <div><div className={s.infoLabel}>연구책임자</div><div className={s.infoVal}>{pi}</div></div>
+          <div><div className={s.infoLabel}>연구책임자</div><div className={`${s.infoVal} ${hit.pi ? s.hit : ''}`}>{pi}</div></div>
           <div><div className={s.infoLabel}>연구기관</div><div className={s.infoVal}>{p.org}</div></div>
           <div><div className={s.infoLabel}>담당부서</div><div className={s.infoVal}>{p.dept}</div></div>
-          <div><div className={s.infoLabel}>연구기간</div><div className={s.infoVal}>{period ? `${formatDate(period.start)}~${formatDate(period.end)}` : form.periodFinal || '-'}</div></div>
+          <div><div className={s.infoLabel}>연구기간</div><div className={`${s.infoVal} ${hit.period ? s.hit : ''}`}>{period ? `${formatDate(period.start)}~${formatDate(period.end)}` : form.periodFinal || '-'}</div></div>
         </div>
         <div className={s.regBox}>
           <div>
@@ -167,7 +178,7 @@ function Detail({ p }: { p: DummyProject }) {
           <div>
             <div className={s.regLabel}>주요 기한</div>
             <div className={s.regVal}>
-              {dues.length ? <ul>{dues.map((d) => <li key={d}>{d}</li>)}</ul> : '-'}
+              {dues.length ? <ul>{dues.map((d) => <li key={d}><span className={hit.period ? s.hit : undefined}>{d}</span></li>)}</ul> : '-'}
             </div>
           </div>
         </div>
@@ -176,11 +187,11 @@ function Detail({ p }: { p: DummyProject }) {
             {mismatch.text}
           </div>
         )}
-        {!!p.reviewFlags?.length && (
+        {!!flags.length && (
           <div className={`${ui.notice} ${s.warn}`}>
-            <strong>확인 필요 {p.reviewFlags.length}건</strong> (이관 시 원문 유지 / 확인 후 수정)
+            <strong>확인 필요 {flags.length}건</strong> (이관 시 원문 유지 / 확인 후 수정)
             <ul className={s.flagList}>
-              {p.reviewFlags.map((f, i) => <li key={i}><b>{fieldLabel(f.field)}</b> {f.message}</li>)}
+              {flags.map((f, i) => <li key={i}><b>{fieldLabel(f.field)}</b> {f.message}</li>)}
             </ul>
           </div>
         )}
@@ -203,19 +214,29 @@ function Detail({ p }: { p: DummyProject }) {
       {tab === '진행 프로세스' && <ProgressTab p={p} />}
       {tab === '변경 이력' && (
         <ChangesTab
-          summary={{
-            pi, org: p.org, periodInitial: form.periodInitial, periodFinal: form.periodFinal || form.periodInitial,
-            endDate: period ? formatDate(period.end) : '', dues,
-          }}
           changes={changes}
           changeStatus={changeStatus}
-          onStatus={setChangeStatus}
-          onRemove={(i) => setChanges((prev) => prev.filter((_, j) => j !== i).map((c, k) => ({ ...c, seq: k + 1 })))}
-          onAdd={(c, e) => {
-            setChanges((prev) => [...prev, c]);
+          current={{ period: form.periodFinal || form.periodInitial, pi }}
+          isAdmin={isAdmin}
+          onStatus={(st) => { logHistory('연구과제 변경 상태', changeStatusLabel([], changeStatus), changeStatusLabel([], st)); setChangeStatus(st); }}
+          onRemove={(i) => {
+            logHistory(`변경 기록 ${i + 1}회 삭제`, changeSummaryText(changes[i]), '');
+            setChanges((prev) => prev.filter((_, j) => j !== i).map((c, k) => ({ ...c, seq: k + 1 })));
+          }}
+          onSave={(index, c, e) => {
+            const next = index === null ? [...changes, { ...c, seq: changes.length + 1 }] : changes.map((x, k) => (k === index ? { ...c, seq: k + 1 } : x));
+            logHistory(`변경 기록 ${(index ?? changes.length) + 1}회${index === null ? ' 추가' : ' 수정'}`, index === null ? '' : changeSummaryText(changes[index]), changeSummaryText(c));
+            setChanges(next);
+            setChangeStatus('있음');
             // 연구기간 변경 → 연구기간(최종)·종료일 갱신(기한 재계산) / 연구책임자 변경(심의 승인) → 연구책임자 갱신
-            if (e.periodFinal) setForm((f) => ({ ...f, periodFinal: e.periodFinal! }));
-            if (e.pi) setPi(e.pi);
+            if (e.periodFinal && e.periodFinal !== form.periodFinal) {
+              logHistory('연구기간(최종)', form.periodFinal, e.periodFinal);
+              setForm((f) => ({ ...f, periodFinal: e.periodFinal! }));
+            }
+            if (e.pi && e.pi !== pi) { logHistory('연구책임자', pi, e.pi); setPi(e.pi); }
+            setHit({ pi: !!e.pi, period: !!e.periodFinal });
+            // 이관 회차: 모든 회차에 변경 항목·구분이 채워지면 확인 필요 해제
+            if (changesComplete(next)) setFlags((fl) => fl.filter((f) => f.field !== 'changes'));
           }}
         />
       )}
@@ -223,7 +244,7 @@ function Detail({ p }: { p: DummyProject }) {
       {tab === '수정 이력' && (
         <div style={{ marginTop: 16 }}>
           <Table
-            rows={p.id === 'B-2025-3' ? HISTORY_B20253 : []}
+            rows={history}
             rowKey={(r) => r.at + r.field}
             columns={[
               { key: 'at', header: '일시', render: (r) => r.at, width: 150 },

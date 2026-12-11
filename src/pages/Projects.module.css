@@ -47,3 +47,4 @@
 .flagList b { margin-right: 6px; }
 .changeLine { display: flex; gap: 8px; }
 .changeLine input { flex: 1; }
+.hit { background: #FFF3B0; border-radius: 4px; padding: 0 4px; margin-left: -4px; transition: background .3s; }

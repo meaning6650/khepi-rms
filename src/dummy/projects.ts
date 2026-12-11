@@ -68,9 +68,15 @@ export const PROJECTS: DummyProject[] = [
     nextStep: '연구과제 평가', nextDue: '2026.12.31.', nextStatus: 'D-92', nextTone: 'neutral',
     reviewFlags: [
       { field: 'reports.kickoff', message: '"특수" / 공문번호 형식 아님 / 예: 건강증진연구소-1450(2026.10.10.)' },
-      { field: 'publication.homepageRegisteredAt', message: '원장 "아직 안함" / 평가 및 공표 "2025-08-08" 상이, 확인 필요' },
+      { field: 'publication.homepageRegisteredAt', message: '원장 "아직 안함" / 평가 및 공표 "2025.08.08." 상이, 확인 필요' },
+      { field: 'changes', message: '변경 기록 1회차 변경 항목 미기재 / 앱에서 항목 선택 시 구분 자동 지정' },
     ],
     remarks: { 'reports.final': '메모보고' },
+    changeStatus: '있음',
+    changes: [
+      { seq: 1, kind: '통보', items: [], before: '', after: '', date: '2026.10.01.', note: '이관: 엑셀 연구과제변경/통보 "통보"',
+        noticeDocNo: '건강증진연구소-1225(2026.10.01.)', requestDocNo: '', reviewResult: '', reviewNo: '', resultDocNo: '', by: 'migration', at: '2026.12.11.' },
+    ],
   },
   {
     id: 'B-2026-1', type: 'B', title: '건강도시 평가체계 고도화를 위한 연구', reviewName: '심의O',

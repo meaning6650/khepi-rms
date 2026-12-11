@@ -71,3 +71,6 @@
 .err { font-size: 13px; color: var(--red-text); }
 .addFoot { display: flex; justify-content: flex-end; gap: 8px; }
 .guide { font-size: 13px; color: var(--muted); line-height: 1.7; }
+.btnSm { font-family: inherit; font-size: 13px; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid #C9D0CB; background: #fff; color: var(--ink); cursor: pointer; }
+.btnSm:disabled, .del:disabled { opacity: .45; cursor: not-allowed; }
+.tip { display: inline-flex; }
