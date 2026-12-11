@@ -19,10 +19,11 @@ import {
   PREDECESSOR_ADD_TITLES, PREDECESSOR_FIELDS, PROJECT_SHEET_FIELDS, RESEARCH_SHEETS, SCORE_FIELDS, TRUST_SHEET_FIELDS, normHeader,
 } from '../src/excel/mapping';
 import {
-  formatDate, formatPeriod, normalizeDocNo, normalizeEntry, normalizeReviewNo, splitDocAndRemark, toISODate, parseDate, parseMoney, parsePeriod, parseYm, todayISO,
+  extractDate, formatDate, formatPeriod, normalizeDocNo, normalizeEntry, normalizeReviewNo, splitDocAndRemark, toISODate, parseDate, parseMoney, parsePeriod, parseYm, todayISO,
 } from '../src/domain/fields';
 import { REGIMES, compareExcelRegime, determineRegime, regimeResultLabel } from '../src/domain/regimes';
 import type { ProjectInput, ProjectType } from '../src/domain/types';
+import { emptyChange } from '../src/domain/changes';
 
 /* ---------------- 인자 ---------------- */
 
@@ -696,6 +697,62 @@ async function main() {
     checks.push({ 구분: '심의승인번호 칸 메모', 대상: id, 시트: '-', 행: 'review.no', 내용: `"${no}"`, 조치: '비고 이동, 승인번호 비움, 확인 필요 표시' });
   }
 
+  // 변경 기록 (2026.12.11. 승인): 엑셀 "연구과제변경/통보"·"변경근거" → changes 1회차, 구분 판단 불가면 확인 필요
+  let chMoved = 0, chNone = 0, chUnknown = 0;
+  for (const [id, d] of projects) {
+    const ch = d.change as { status?: string; basis?: string } | undefined;
+    delete d.change;
+    const status = (ch?.status ?? '').trim();
+    const basis = (ch?.basis ?? '').trim();
+    const noBasis = !basis || /^(x|-|해당없음)$/i.test(basis);
+    if ((!status || /^(x|-|해당없음|해당 없음)$/i.test(status)) && noBasis) { chNone++; d.changes = []; continue; }
+    const kind = status === '통보' ? '통보' : status === '심의' ? '심의' : '';
+    const first = extractDate(basis);
+    const rec = {
+      ...emptyChange(1), kind,
+      date: kind === '통보' && first ? formatDate(first.iso) : '',
+      noticeDocNo: kind === '심의' || noBasis ? '' : basis,
+      resultDocNo: kind === '심의' && !noBasis ? basis : '',
+      note: `이관: 엑셀 연구과제변경/통보 "${status || '(빈 칸)'}" · 변경근거${noBasis ? ' 없음' : ''} / 변경 항목 미기재`,
+      by: 'migration', at: formatDate(TODAY),
+    };
+    d.changes = [rec];
+    chMoved++;
+    if (!kind) {
+      chUnknown++;
+      flag(id, 'changes', `변경 기록 1회차 구분 판단 불가 (엑셀 변경/통보 "${status || '(빈 칸)'}", 변경근거 "${basis.slice(0, 30)}")`);
+      checks.push({ 구분: '변경 기록 구분', 대상: id, 시트: '-', 행: 'changes', 내용: `변경/통보 "${status}" / 변경근거 "${basis.slice(0, 50)}"`, 조치: '1회차로 이관, 구분 비움, 확인 필요 표시' });
+    }
+  }
+  sheetCounts.push({ 파일: '-', 시트: '(변경 기록)', 데이터행: projects.size, 처리: '엑셀 변경/통보·변경근거 → changes 1회차', 결과: `이관 ${chMoved}건 / 변경 없음 ${chNone}건 / 구분 판단 불가 ${chUnknown}건(확인 필요)` });
+  console.log(`변경 기록: 이관 ${chMoved} / 없음 ${chNone} / 구분 불가 ${chUnknown}`);
+
+  // IRB 심의 상세 "회차(일자)" + 연도 → 회의 개최일 연결 (2026.12.11. 결정): 원문 유지, 연결 실패만 확인 필요
+  {
+    let linked = 0, failed = 0;
+    const irbDates = committee.irb.meetings.map((m) => m.date); // 이 시점은 ISO
+    for (const r of committee.irb.reviews) {
+      const raw = String(r.meeting ?? '');
+      const y = Number(r.year);
+      const m = /\(\s*(\d{1,2})\s*\.\s*(\d{1,2})/.exec(raw) ?? /(\d{1,2})\s*\.\s*(\d{1,2})/.exec(raw);
+      const iso = y && m ? parseDate(`${y}.${m[1]}.${m[2]}`) : null;
+      let hit = iso && irbDates.includes(iso) ? iso : null;
+      if (!hit && y) {
+        // 일자 해석 불가 시 같은 연월 회의가 하나뿐이면 연결
+        const mo = /^(\d{1,2})\s*월/.exec(raw)?.[1];
+        const same = mo ? irbDates.filter((d) => d.startsWith(`${y}-${mo.padStart(2, '0')}`)) : [];
+        if (same.length === 1) hit = same[0];
+      }
+      if (hit) { r.meetingDate = formatDate(hit); linked++; }
+      else {
+        failed++;
+        checks.push({ 구분: 'IRB 심의 회의 연결', 대상: `${y || '?'}년 ${raw}`, 시트: COMMITTEE_SHEETS.reviewsIrb, 행: '', 내용: `"${String(r.projectTitle ?? '').slice(0, 30)}" / 같은 개최일 회의 없음`, 조치: '원문 유지, 확인 필요' });
+      }
+    }
+    sheetCounts.push({ 파일: '심의위원회현황', 시트: `${COMMITTEE_SHEETS.reviewsIrb} (회의 연결)`, 데이터행: committee.irb.reviews.length, 처리: '회차(일자)+연도 → 회의 개최일 연결', 결과: `연결 ${linked}건 / 실패 ${failed}건(확인 필요)` });
+    console.log(`IRB 심의 회의 연결: ${linked} / 실패 ${failed}`);
+  }
+
   // 날짜 표준 형식 일괄 정리 (2026.12.11.): 저장값 날짜 "YYYY.MM.DD." / 기간 "YYYY.MM.DD.~YYYY.MM.DD." / 연월 "YYYY.MM."
   //   해석 불가 값은 원문 유지 + 확인 필요 목록·표시
   const dateStat = new Map<string, { fixed: number; kept: number; status: number; split: number; bad: number }>();
@@ -751,18 +808,12 @@ async function main() {
     }
     for (const mem of committee[c].members.values()) {
       const terms = (mem.terms as string[]).map((t) => {
+        // 날짜 기간·연월 기간(표준 5번째)·연도만(→ 1~12월)·끝 없음(현 임기 "YYYY.MM.~") (2026.12.11. 결정)
         const st = stat('위원 임기');
-        const r = normalizeEntry('period', t);
+        const r = normalizeEntry('term', t);
         if (r.status === 'ok') { if (r.value !== t) st.fixed++; else st.kept++; return r.value; }
-        // 연월 범위 "2020. 1 ~ 4." → "2020.01.~2020.04." (임기 칸은 연월만 적힌 경우가 대부분)
-        const ym = /^(\d{4})\s*\.\s*(\d{1,2})\s*\.?\s*[~～]\s*(?:(\d{4})\s*\.\s*)?(\d{1,2})\s*\.?$/.exec(t);
-        if (ym && +ym[2] >= 1 && +ym[2] <= 12 && +ym[4] >= 1 && +ym[4] <= 12) {
-          const y2 = ym[3] ?? ym[1];
-          const v = `${ym[1]}.${ym[2].padStart(2, '0')}.~${y2}.${ym[4].padStart(2, '0')}.`;
-          if (`${y2}${ym[4].padStart(2, '0')}` >= `${ym[1]}${ym[2].padStart(2, '0')}`) { st.fixed++; return v; }
-        }
         st.bad++;
-        checks.push({ 구분: '날짜 형식', 대상: `${String(mem.nameMasked)} (${c === 'irb' ? 'IRB' : '연구심의'})`, 시트: COMMITTEE_SHEETS.roster, 행: '임기', 내용: `"${t}" / 기간 형식 아님`, 조치: '원문 유지, 확인 필요' });
+        checks.push({ 구분: '날짜 형식', 대상: `${String(mem.nameMasked)} (${c === 'irb' ? 'IRB' : '연구심의'})`, 시트: COMMITTEE_SHEETS.roster, 행: '임기', 내용: `"${t}" / 임기 형식 아님`, 조치: '원문 유지, 확인 필요' });
         return t;
       });
       mem.terms = terms;

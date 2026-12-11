@@ -3,6 +3,7 @@
  * 날짜 저장 형식 "YYYY.MM.DD." (2026.12.11. 통일). 판별·기한 함수는 ISO·표준 형식 모두 받아 내부에서 ISO 로 변환
  */
 import type { RegimeKey } from './regimes';
+import type { ChangeRecord } from './changes';
 
 export type ProjectType = 'A' | 'B' | 'C';
 
@@ -34,6 +35,8 @@ export type ProjectInput = {
   remarks?: Record<string, string>;
   /** 외부 기관 문서로 인정한 공문번호 칸 경로 — 형식 검사 제외, 화면 "외부 기관 문서" 표시 (2026.12.11.) */
   externalDocs?: string[];
+  /** 연구과제 변경 기록 (회차별, 건수 제한 없음, 2026.12.11.) — domain/changes.ts */
+  changes?: ChangeRecord[];
 };
 
 export type ReviewFlag = { field: string; message: string };
@@ -42,7 +45,7 @@ export type ReviewFlag = { field: string; message: string };
 export const FIELD_LABELS: Record<string, string> = {
   'review.no': '심의승인번호', 'contract.notice': '계약공람', 'contract.noticeDocNo': '계약공람 기록물번호',
   'contract.method': '계약방식', 'reports.kickoff': '착수보고', 'reports.interim': '중간보고', 'reports.final': '종료보고',
-  'change.basis': '변경 근거', 'evaluation.resultDoc': '연구과제 평가결과서', 'finalReport.status': '최종보고서',
+  'change.basis': '변경 근거', changes: '변경 기록', 'evaluation.resultDoc': '연구과제 평가결과서', 'finalReport.status': '최종보고서',
   'finalReport.docNo': '최종보고서 제출 공문번호', 'finalReport.delayDocNo': '최종보고서 제출 지연 신청 기록물번호',
   'publication.homepageRegisteredAt': '홈페이지 등록일', checklist: '연구 추진과정 점검', alio: '알리오 공시',
   'alio.basis': '알리오 공시 근거', id: '관리번호',

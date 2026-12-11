@@ -1,6 +1,7 @@
 /**
  * 입력 규칙 (지시서 8장) — 날짜·기간·출생년월·금액·심의승인번호 정규화와 표시
  * 저장·표시·내보내기 형식 통일 (2026.12.11.): 날짜 "YYYY.MM.DD." / 기간 "YYYY.MM.DD.~YYYY.MM.DD." / 연월 "YYYY.MM."
+ *   연월 기간 "YYYY.MM.~YYYY.MM." (위원 임기 등, 끝 없는 현 임기 "YYYY.MM.~")
  *   공문번호 "부서명-번호(YYYY.MM.DD.)" / 금액 number / 심의승인번호 "YYMM-NN" 문자열
  * 기한 계산 등 내부 연산만 ISO "YYYY-MM-DD" 사용 (toISODate 로 변환, 저장하지 않음)
  */
@@ -292,8 +293,32 @@ export const PLACEHOLDER = {
 
 /* ---------- 입력칸 자동 정리 (입력칸에서 벗어날 때, 2026.12.10.) ---------- */
 
-/** date 날짜 / period 기간 / ym 연월 / doc 공문번호 / dateOrPeriod 회의 개최일(기간형 서면회의) / birth 출생년월 */
-export type EntryKind = 'date' | 'period' | 'ym' | 'doc' | 'dateOrPeriod' | 'birth';
+/** date 날짜 / period 기간 / ym 연월 / doc 공문번호 / dateOrPeriod 회의 개최일(기간형 서면회의) / birth 출생년월
+ *  term 임기 (날짜 기간 또는 연월 기간, 끝 없는 현 임기 허용) */
+export type EntryKind = 'date' | 'period' | 'ym' | 'doc' | 'dateOrPeriod' | 'birth' | 'term';
+
+/* ---------- 연월 기간 (표준 형식 5번째, 2026.12.11.) ---------- */
+
+/**
+ * 연월 기간 정리 → "YYYY.MM.~YYYY.MM." / 끝 없음 "YYYY.MM.~"
+ * 허용: 2020. 1 ~ 4. / 2022 . 1.~ 6. / 2025.1.~2026.12. / 202501-202612 / 2021(연도만 → 2021.01.~2021.12.) / 2026. 1. ~
+ * 해석 불가·없는 월·시작 > 끝 → null
+ */
+export function parseYmPeriod(input: string | null | undefined): string | null {
+  if (!input) return null;
+  const s = input.replace(/\s+/g, '').replace(/[～–]/g, '~');
+  const ym = (y: string, m: string) => (+m >= 1 && +m <= 12 ? `${y}.${m.padStart(2, '0')}.` : null);
+  let m = /^(\d{4})\.?$/.exec(s);
+  if (m) return `${m[1]}.01.~${m[1]}.12.`;
+  m = /^(\d{4})\.(\d{1,2})\.?~$/.exec(s);
+  if (m) { const a = ym(m[1], m[2]); return a ? `${a}~` : null; }
+  m = /^(\d{4})\.?(\d{1,2})\.?[~-](?:(\d{4})\.?)?(\d{1,2})\.?$/.exec(s) ?? /^(\d{4})(\d{2})[~-](\d{4})(\d{2})$/.exec(s);
+  if (!m) return null;
+  const a = ym(m[1], m[2]);
+  const b = ym(m[3] ?? m[1], m[4]);
+  if (!a || !b || b < a) return null;
+  return `${a}~${b}`;
+}
 
 export type EntryResult =
   | { status: 'empty'; value: '' }
@@ -324,6 +349,20 @@ export function normalizeEntry(kind: EntryKind, raw: string | null | undefined):
     if (!iso) return { status: 'invalid', value: input, message: /^\d{6}$|^\d{8}$/.test(input.replace(/\D/g, '')) ? '없는 날짜 / 확인 필요' : '출생년월 형식 아님 / 예: 650506' };
     const value = formatDate(iso);
     return { status: 'ok', value, changed: value !== input };
+  }
+
+  if (kind === 'term') {
+    // 날짜 기간이면 날짜 기간, 끝 없는 날짜("2025.4.1.~")는 "2025.04.01.~", 그 밖은 연월 기간
+    if (splitPeriod(input)) {
+      const r = normalizeEntry('period', input);
+      if (r.status === 'ok') return r;
+    }
+    const open = /^(.+?)\s*[~～]\s*$/.exec(input);
+    const od = open ? parseDate(open[1]) : null;
+    if (od) { const value = `${formatDate(od)}~`; return { status: 'ok', value, changed: value !== input }; }
+    const v = parseYmPeriod(input);
+    if (v) return { status: 'ok', value: v, changed: v !== input };
+    return { status: 'invalid', value: input, message: '임기 형식 아님 / 예: 20250101-20261231 또는 2025.01.~2026.12.' };
   }
 
   if (kind === 'dateOrPeriod') {

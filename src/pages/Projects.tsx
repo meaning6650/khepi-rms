@@ -10,6 +10,8 @@ import {
 import { PROJECTS, TYPE_LABEL, TYPE_SHORT, FILES_B20253, FILE_CATEGORIES, HISTORY_B20253, type DummyProject, type ProjectType } from '../dummy/projects';
 import { PRE_REGULATION_LABEL, REGIMES, compareExcelRegime, determineRegime, regimeResultLabel, regimeTitle, type RegimeResult } from '../domain/regimes';
 import { ProgressTab } from './Progress';
+import { ChangesTab } from './Changes';
+import type { ChangeRecord } from '../domain/changes';
 
 const TYPE_COLOR: Record<ProjectType, string> = { A: 'var(--type-a)', B: 'var(--type-b)', C: 'var(--type-c)' };
 const P = {
@@ -21,7 +23,7 @@ const P = {
 };
 const won = (n: number) => n.toLocaleString('ko-KR');
 
-type Tab = '항목' | '진행 프로세스' | '근거 기록' | '수정 이력';
+type Tab = '항목' | '진행 프로세스' | '변경 이력' | '근거 기록' | '수정 이력';
 
 export function Projects() {
   const { id } = useParams();
@@ -130,6 +132,8 @@ function Detail({ p }: { p: DummyProject }) {
     reviewName: p.reviewName, reviewNo: p.reviewNo ?? '', reviewYm: p.reviewYm ?? '',
     notice: p.id === 'B-2025-3' ? 'O' : '', noticeDocNo: p.id === 'B-2025-3' ? '건강증진연구소-498(2025.04.25.)' : '',
   });
+  const [pi, setPi] = useState(p.pi);
+  const [changes, setChanges] = useState<ChangeRecord[]>(p.changes ?? []);
   const { period, reg: result, dues } = useDerived(p, form);
   const reg = result.status === 'ok' ? REGIMES[result.regime] : null;
   const mismatch = compareExcelRegime(result.regime, p.excelRegime);
@@ -145,7 +149,7 @@ function Detail({ p }: { p: DummyProject }) {
         </div>
         <h1 className={s.h1}>{p.title}</h1>
         <div className={s.info}>
-          <div><div className={s.infoLabel}>연구책임자</div><div className={s.infoVal}>{p.pi}</div></div>
+          <div><div className={s.infoLabel}>연구책임자</div><div className={s.infoVal}>{pi}</div></div>
           <div><div className={s.infoLabel}>연구기관</div><div className={s.infoVal}>{p.org}</div></div>
           <div><div className={s.infoLabel}>담당부서</div><div className={s.infoVal}>{p.dept}</div></div>
           <div><div className={s.infoLabel}>연구기간</div><div className={s.infoVal}>{period ? `${formatDate(period.start)}~${formatDate(period.end)}` : form.periodFinal || '-'}</div></div>
@@ -180,8 +184,8 @@ function Detail({ p }: { p: DummyProject }) {
           </div>
         )}
         <div className={ui.tabs} role="tablist">
-          {(['항목', '진행 프로세스', '근거 기록', '수정 이력'] as Tab[]).map((t) => (
-            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}</button>
+          {(['항목', '진행 프로세스', '변경 이력', '근거 기록', '수정 이력'] as Tab[]).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>{t}{t === '변경 이력' && changes.length ? ` ${changes.length}` : ''}</button>
           ))}
         </div>
       </div>
@@ -196,6 +200,18 @@ function Detail({ p }: { p: DummyProject }) {
         </>
       )}
       {tab === '진행 프로세스' && <ProgressTab p={p} />}
+      {tab === '변경 이력' && (
+        <ChangesTab
+          changes={changes}
+          current={{ period: form.periodFinal || form.periodInitial, pi }}
+          onAdd={(c, e) => {
+            setChanges((prev) => [...prev, c]);
+            // 연구기간 변경 → 연구기간(최종)·종료일 갱신(기한 재계산) / 연구책임자 변경(심의 승인) → 연구책임자 갱신
+            if (e.periodFinal) setForm((f) => ({ ...f, periodFinal: e.periodFinal! }));
+            if (e.pi) setPi(e.pi);
+          }}
+        />
+      )}
       {tab === '근거 기록' && <EvidenceTab p={p} />}
       {tab === '수정 이력' && (
         <div style={{ marginTop: 16 }}>

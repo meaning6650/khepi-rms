@@ -14,6 +14,7 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue
 const PH: Record<EntryKind, string> = {
   date: PLACEHOLDER.date, period: PLACEHOLDER.period, ym: '(작성 필요) 예: 202612', doc: PLACEHOLDER.doc,
   dateOrPeriod: '(작성 필요) 예: 20261010 또는 20261010-20261014', birth: '(작성 필요) 예: 650506',
+  term: '(작성 필요) 예: 20250101-20261231 또는 2025.01.~2026.12.',
 };
 
 /**

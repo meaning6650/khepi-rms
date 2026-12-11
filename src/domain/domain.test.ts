@@ -11,6 +11,7 @@ import {
   COMMITTEE_EVAL_NOTE, REFERENCE_LABEL, checkEvaluation, committeeEvalNote, computeStages, referenceRecords, summarize, type StageResult,
 } from './stages';
 import { flowFor } from './flow';
+import { autoBefore, changeEffect, emptyChange, kindOf, summarizeChanges } from './changes';
 import type { ProjectInput } from './types';
 
 const TODAY = '2026-10-01';
@@ -542,5 +543,47 @@ describe('날짜 형식 앱 전체 통일 (2026.12.11.)', () => {
     expect(r.status === 'ok' && r.regime).toBe('R2025');
     const st = computeStages(p, 'R2025', '2026.10.01.');
     expect(st.find((x) => x.key === 'finalReport')?.due).toBe('2026-02-06');
+  });
+});
+
+describe('위원 임기·연월 기간 (2026.12.11.)', () => {
+  const t = (raw: string) => { const r = normalizeEntry('term', raw); return r.status === 'ok' ? r.value : `(${r.status})`; };
+  it('연월 범위·연도만·끝 없음', () => {
+    expect(t('2020. 1 ~ 4.')).toBe('2020.01.~2020.04.');
+    expect(t('2022 . 1.~ 6.')).toBe('2022.01.~2022.06.');
+    expect(t('2021')).toBe('2021.01.~2021.12.');
+    expect(t('2026. 1. ~')).toBe('2026.01.~');
+  });
+  it('날짜 기간은 날짜 기간', () => {
+    expect(t('2025.4.1~2027.3.31')).toBe('2025.04.01.~2027.03.31.');
+  });
+  it('해석 불가', () => {
+    expect(t('2020. 6. ~ 3.')).toBe('(invalid)');
+  });
+});
+
+describe('변경 기록 (제22조, 2026.12.11.)', () => {
+  it('항목 체크 → 구분 자동', () => {
+    expect(kindOf(['period'])).toBe('통보');
+    expect(kindOf(['period', 'pi'])).toBe('심의');
+    expect(kindOf([])).toBe('');
+  });
+  it('연구기간 변경 → 연구기간(최종) 반영', () => {
+    const c = { ...emptyChange(1), kind: '통보' as const, items: ['period' as const], before: '2025.04.07.~2025.10.31.', after: '2025.4.7~11.6' };
+    expect(changeEffect(c)).toEqual({ periodFinal: '2025.04.07.~2025.11.06.' });
+  });
+  it('연구책임자 변경: 심의 승인·조건부 승인만 반영', () => {
+    const c = { ...emptyChange(1), kind: '심의' as const, items: ['pi' as const], before: '김하늘', after: '이바다' };
+    expect(changeEffect({ ...c, reviewResult: '조건부 승인' })).toEqual({ pi: '이바다' });
+    expect(changeEffect({ ...c, reviewResult: '반려' })).toEqual({});
+  });
+  it('요약·공문번호 미입력', () => {
+    const a = { ...emptyChange(1), kind: '통보' as const, noticeDocNo: '건강증진연구소-330(2025.06.04.)' };
+    const b = { ...emptyChange(2), kind: '심의' as const, requestDocNo: '건강증진연구소-906(2025.10.15.)' };
+    expect(summarizeChanges([a, b])).toEqual({ total: 2, review: 1, notice: 1, unknown: 0, missingDoc: 1 });
+  });
+  it('변경 전 자동 입력', () => {
+    expect(autoBefore(['period'], { period: '2025.04.07.~2025.10.31.', pi: '김하늘' })).toBe('2025.04.07.~2025.10.31.');
+    expect(autoBefore(['pi'], { period: '', pi: '김하늘' })).toBe('김하늘');
   });
 });

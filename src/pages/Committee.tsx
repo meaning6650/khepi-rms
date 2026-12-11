@@ -154,8 +154,8 @@ function BirthField({ initial }: { initial: string }) {
   );
 }
 
-/** 임기 입력: 기간 표준 형식 YYYY.MM.DD.~YYYY.MM.DD. */
+/** 임기 입력: 날짜 기간 YYYY.MM.DD.~YYYY.MM.DD. 또는 연월 기간 YYYY.MM.~YYYY.MM. (현 임기 YYYY.MM.~) */
 function TermField({ initial }: { initial: string }) {
   const [v, setV] = useState(initial);
-  return <Field label="임기"><AutoField kind="period" value={v} onValue={setV} /></Field>;
+  return <Field label="임기" hint="날짜 기간 또는 연월 기간 / 현 임기는 끝 비움 (예: 2026.01.~)"><AutoField kind="term" value={v} onValue={setV} /></Field>;
 }

@@ -1,0 +1,12 @@
+.head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.headText { font-size: 13px; color: var(--muted); }
+.muted { color: var(--muted); font-size: 12px; }
+.before { color: var(--muted); text-decoration: line-through; font-size: 12px; }
+.docs { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+.dl { display: inline-block; min-width: 30px; color: var(--muted); margin-right: 4px; }
+.need { color: var(--orange-text); }
+.warn { font-size: 13px; }
+.form { display: flex; flex-direction: column; gap: 4px; }
+.group { border: 1px solid var(--line); border-radius: var(--radius-ctl); padding: 8px 12px 10px; margin: 0 0 8px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
+.group legend { font-weight: 700; font-size: 13px; padding: 0 4px; }
+.check { display: flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }

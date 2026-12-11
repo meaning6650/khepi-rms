@@ -1,5 +1,6 @@
 /** 1단계 정적 화면용 더미 데이터 (실제 과제·인물 아님) */
 import type { ReviewFlag } from '../domain/types';
+import type { ChangeRecord } from '../domain/changes';
 import type { RegimeKey } from '../domain/regimes';
 
 export type ProjectType = 'A' | 'B' | 'C';
@@ -35,6 +36,8 @@ export type DummyProject = {
   remarks?: Record<string, string>;
   /** 외부 기관 문서로 인정한 공문번호 칸 (형식 검사 제외) */
   externalDocs?: string[];
+  /** 연구과제 변경 기록 (회차별) */
+  changes?: ChangeRecord[];
   /** 견본 공문번호 값 { 항목 경로: 값 } */
   docValues?: Record<string, string>;
 };
@@ -46,6 +49,14 @@ export const PROJECTS: DummyProject[] = [
     budget: 48000000, regime: 'R2025', regimeBasis: '연구종료일 2025.11.06. / 2025.8.11. 이후 종료 과제 해당',
     reviewNo: '2503-04', reviewYm: '2025.03.', reviewResult: '조건부 승인',
     nextStep: '연구 추진과정 점검', nextDue: '2026.06.30.', nextStatus: '기한 경과 92일', nextTone: 'over',
+    changes: [
+      { seq: 1, kind: '통보', items: ['researchers'], before: '공동연구원 3명', after: '공동연구원 4명', date: '2025.06.04.', note: '',
+        noticeDocNo: '건강증진연구소-330(2025.06.04.)', requestDocNo: '', reviewResult: '', reviewNo: '', resultDocNo: '', by: 'kim@khepi.or.kr', at: '2025.06.04. 10:20' },
+      { seq: 2, kind: '통보', items: ['period'], before: '2025.04.07.~2025.10.31.', after: '2025.04.07.~2025.11.06.', date: '2025.09.09.', note: '',
+        noticeDocNo: '건강증진연구소-755(2025.09.09.)', requestDocNo: '', reviewResult: '', reviewNo: '', resultDocNo: '', by: 'kim@khepi.or.kr', at: '2025.09.09. 14:05' },
+      { seq: 3, kind: '심의', items: ['budgetItem30'], before: '', after: '', date: '', note: '인건비 → 연구활동비',
+        noticeDocNo: '', requestDocNo: '건강증진연구소-906(2025.10.15.)', reviewResult: '승인', reviewNo: '2510-03', resultDocNo: '', by: 'kim@khepi.or.kr', at: '2025.10.15. 09:40' },
+    ],
   },
   {
     id: 'A-2026-2', type: 'A', title: '청소년 신체활동 실태 기초조사', reviewName: '심의O',
