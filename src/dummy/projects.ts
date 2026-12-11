@@ -1,4 +1,5 @@
 /** 1단계 정적 화면용 더미 데이터 (실제 과제·인물 아님) */
+import type { ReviewFlag } from '../domain/types';
 import type { RegimeKey } from '../domain/regimes';
 
 export type ProjectType = 'A' | 'B' | 'C';
@@ -28,6 +29,10 @@ export type DummyProject = {
   nextDue?: string;
   nextStatus?: string;
   nextTone?: 'over' | 'late' | 'neutral' | 'done';
+  /** 확인 필요 표시 (이관 시 해석 불가·상이 값) */
+  reviewFlags?: ReviewFlag[];
+  /** 항목별 비고 { 항목 경로: 비고 } */
+  remarks?: Record<string, string>;
 };
 
 export const PROJECTS: DummyProject[] = [
@@ -44,6 +49,11 @@ export const PROJECTS: DummyProject[] = [
     budget: 15000000, regime: 'R2025', regimeBasis: '연구종료일 2026.12.31. / 2025.8.11. 이후 종료 과제 해당',
     excelRegime: '2022년도 규정', reviewNo: '2602-01', reviewYm: '2026.02.', reviewResult: '승인',
     nextStep: '연구과제 평가', nextDue: '2026.12.31.', nextStatus: 'D-92', nextTone: 'neutral',
+    reviewFlags: [
+      { field: 'reports.kickoff', message: '"특수" / 공문번호 형식 아님 / 예: 건강증진연구소-1450(2026.10.10.)' },
+      { field: 'publication.homepageRegisteredAt', message: '원장 "아직 안함" / 평가 및 공표 "2025-08-08" 상이, 확인 필요' },
+    ],
+    remarks: { 'reports.final': '메모보고' },
   },
   {
     id: 'B-2026-1', type: 'B', title: '건강도시 평가체계 고도화를 위한 연구', reviewName: '심의O',

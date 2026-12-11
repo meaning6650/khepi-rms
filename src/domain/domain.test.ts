@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  checkReviewNoVsYm, normalizeDocNo, normalizeEntry, reviewNoDisplay,
+  checkReviewNoVsYm, normalizeDocNo, splitDocAndRemark, normalizeEntry, reviewNoDisplay,
   addMonths, ageOn, extractDate, formatDate, formatMoney, formatPeriod, normalizeReviewNo,
   parseBirth, parseDate, parseMoney, parsePeriod, reviewYmFromNo,
 } from './fields';
@@ -475,5 +475,24 @@ describe('공문번호 표준 형식 (2026.12.10.)', () => {
   });
   it('상태 판정의 공문일 기준 유지', () => {
     expect(extractDate('건강증진연구소-1450(2026.10.10.)')).toEqual({ iso: '2026-10-10', fromDoc: true });
+  });
+});
+
+describe('이관 결정 (2026.12.11.)', () => {
+  it('메모보고: 정상 상태값', () => {
+    expect(normalizeDocNo('메모보고')).toEqual({ status: 'ok', value: '메모보고', kind: 'status' });
+  });
+  it('특수: 해석 불가 (원문 유지 + 확인 필요)', () => {
+    expect(normalizeDocNo('특수').status).toBe('invalid');
+  });
+  it('공문번호 + 메모 혼합 → 분리', () => {
+    expect(splitDocAndRemark('금연정책팀-1336(2024.12.20.) 메모보고')).toEqual({ doc: '금연정책팀-1336(2024.12.20.)', remark: '메모보고' });
+    expect(splitDocAndRemark('연구지원실-491(2024.04.01.) 계명대학교 공문')).toEqual({ doc: '연구지원실-491(2024.04.01.)', remark: '계명대학교 공문' });
+    expect(splitDocAndRemark('메모: 건강증진연구소-1450호(2026.10.10.)')).toEqual({ doc: '건강증진연구소-1450(2026.10.10.)', remark: '메모:' });
+  });
+  it('표준 공문번호가 없으면 분리하지 않음', () => {
+    expect(splitDocAndRemark('인제대학교 공문 산학협력단2024-2617')).toBeNull();
+    expect(splitDocAndRemark('건강증진연구소-2026.11.05.)')).toBeNull();
+    expect(splitDocAndRemark('특수')).toBeNull();
   });
 });

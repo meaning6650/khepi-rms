@@ -19,7 +19,7 @@ import {
   PREDECESSOR_ADD_TITLES, PREDECESSOR_FIELDS, PROJECT_SHEET_FIELDS, RESEARCH_SHEETS, SCORE_FIELDS, TRUST_SHEET_FIELDS, normHeader,
 } from '../src/excel/mapping';
 import {
-  formatPeriod, normalizeDocNo, normalizeReviewNo, parseDate, parseMoney, parsePeriod, parseYm, todayISO,
+  formatPeriod, normalizeDocNo, normalizeReviewNo, splitDocAndRemark, parseDate, parseMoney, parsePeriod, parseYm, todayISO,
 } from '../src/domain/fields';
 import { REGIMES, compareExcelRegime, determineRegime, regimeResultLabel } from '../src/domain/regimes';
 import type { ProjectInput, ProjectType } from '../src/domain/types';
@@ -188,6 +188,13 @@ function mergeSecondary(id: string, field: string, value: unknown, sheet: string
 
 /** 화면 '확인 필요' 표시용 (projects.reviewFlags) */
 const reviewFlags = new Map<string, { field: string; message: string }[]>();
+/** 항목별 비고 (projects.remarks: { 항목 경로: 비고 }) — 칸에 섞여 있던 메모 분리 (2026.12.11.) */
+const remarks = new Map<string, Record<string, string>>();
+function remark(id: string, field: string, text: string) {
+  const r = remarks.get(id) ?? {};
+  r[field] = r[field] ? `${r[field]} / ${text}` : text;
+  remarks.set(id, r);
+}
 function flag(id: string, field: string, message: string) {
   if (!reviewFlags.has(id)) reviewFlags.set(id, []);
   reviewFlags.get(id)!.push({ field, message });
@@ -391,10 +398,21 @@ async function loadResearch(file: string) {
       const [row, id] = p.split('=').map((x) => x.trim());
       return [Number(row), id] as [number, string];
     }));
+    const unlinked = new Map<number, string>(String(args['alio-unlinked'] ?? '').split(',').filter(Boolean).map((p) => {
+      const [row, id] = p.split('=').map((x) => x.trim());
+      return [Number(row), id] as [number, string];
+    }));
     for (const r of rows) {
       const title = titleKey(text(r.get('연구과제명')));
       const year = text(r.get('연도'));
       const forced = manual.get(r.rowNo);
+      const cand = unlinked.get(r.rowNo);
+      if (cand) {
+        // 연결하지 않고 이관 (2026.12.11. 결정): 후보 과제에 확인 필요 표시, 연결은 앱에서
+        if (projects.has(cand)) flag(cand, 'alio', `알리오공시 ${r.rowNo}행 "${text(r.get('연구과제명')).slice(0, 30)}" 미연결 (연도·연번 일치 후보) / 앱에서 연결 확인`);
+        checks.push({ 구분: '알리오공시 미연결', 대상: cand, 시트: RESEARCH_SHEETS.alio, 행: String(r.rowNo), 내용: `과제명 상이 "${text(r.get('연구과제명')).slice(0, 40)}"`, 조치: '연결하지 않음, 확인 필요 표시' });
+        continue;
+      }
       const hits = forced && projects.has(forced)
         ? [[forced, projects.get(forced)!] as [string, Doc]]
         : [...projects.entries()].filter(([, d]) => titleKey(d.title) === title && (!year || String(d.year) === year));
@@ -411,7 +429,7 @@ async function loadResearch(file: string) {
         if (val !== undefined) mergeSecondary(id, field, val, RESEARCH_SHEETS.alio, baseSheetOf.get(id)!);
       }
     }
-    sheetCounts.push({ 파일: '연구관리현황', 시트: RESEARCH_SHEETS.alio, 데이터행: rows.length, 처리: '이관 (보조, 과제명 대응)', 결과: `대응 ${matched}건 / 미대응 ${rows.length - matched}건` });
+    sheetCounts.push({ 파일: '연구관리현황', 시트: RESEARCH_SHEETS.alio, 데이터행: rows.length, 처리: '이관 (보조, 과제명 대응)', 결과: `대응 ${matched}건 / 미대응 ${rows.length - matched}건 (미연결 지정 ${unlinked.size}건 포함)` });
   }
 
   // 4) 심의개최 — 연구심의위원회 회의 (심의정보(연심)과 병합) / 5) 심의현황 — 심의 상세
@@ -611,8 +629,8 @@ async function main() {
 
   // 공문번호 표준 형식 정리 (2026.12.10.): 끝 "호" 제거 등 자동 처리, legacyNote 기록 안 함
   const DOC_FIELDS = ['reports.kickoff', 'reports.interim', 'reports.final', 'evaluation.resultDoc', 'finalReport.docNo',
-    'finalReport.status', 'contract.noticeDocNo', 'change.basis', 'alio.basis', 'checklist'];
-  let docFixed = 0, docKept = 0, docBad = 0;
+    'finalReport.status', 'finalReport.delayDocNo', 'contract.noticeDocNo', 'change.basis', 'alio.basis', 'checklist'];
+  let docFixed = 0, docKept = 0, docBad = 0, docSplit = 0;
   const fixDoc = (v: unknown): { value: unknown; bad?: string } => {
     if (typeof v !== 'string' || !v.trim()) return { value: v };
     const r = normalizeDocNo(v);
@@ -624,8 +642,21 @@ async function main() {
     for (const f of DOC_FIELDS) {
       const cur = getPath(d, f);
       const { value, bad } = fixDoc(cur);
-      if (bad) checks.push({ 구분: '공문번호 형식', 대상: id, 시트: '-', 행: f, 내용: `"${String(cur).slice(0, 60)}" / ${bad}`, 조치: '원문 유지, 확인 필요' });
-      else if (value !== cur) setPath(d, f, value);
+      if (bad) {
+        // 공문번호 + 메모 혼합 → 공문번호는 칸에, 나머지는 비고로 (2026.12.11. 결정)
+        const sp = splitDocAndRemark(String(cur));
+        if (sp) {
+          docBad--; docSplit++;
+          setPath(d, f, sp.doc);
+          if (sp.remark) remark(id, f, sp.remark);
+          note(id, `${f} 공문번호·메모 분리: "${String(cur)}" → "${sp.doc}" / 비고 "${sp.remark}"`);
+          checks.push({ 구분: '공문번호·메모 분리', 대상: id, 시트: '-', 행: f, 내용: `"${String(cur).slice(0, 60)}" → "${sp.doc}" / 비고 "${sp.remark}"`, 조치: '자동 분리, 조치 없음' });
+        } else {
+          // 특수·오타·외부기관 공문 등: 원문 유지 + 확인 필요 표시
+          flag(id, f, `"${String(cur).slice(0, 40)}" / ${bad}`);
+          checks.push({ 구분: '공문번호 형식', 대상: id, 시트: '-', 행: f, 내용: `"${String(cur).slice(0, 60)}" / ${bad}`, 조치: '원문 유지, 확인 필요 표시' });
+        }
+      } else if (value !== cur) setPath(d, f, value);
     }
   }
   for (const c of ['research', 'irb'] as const) {
@@ -635,8 +666,22 @@ async function main() {
       else m.docNo = value as string;
     }
   }
-  sheetCounts.push({ 파일: '-', 시트: '(공문번호 정리)', 데이터행: docFixed + docKept + docBad, 처리: '표준 형식 부서명-번호(YYYY.MM.DD.)', 결과: `정리 ${docFixed}건 / 이미 표준 ${docKept}건 / 해석 불가 ${docBad}건(확인 필요)` });
-  console.log(`공문번호: 정리 ${docFixed} / 이미 표준·상태값 ${docKept} / 해석 불가 ${docBad}`);
+  sheetCounts.push({ 파일: '-', 시트: '(공문번호 정리)', 데이터행: docFixed + docKept + docBad, 처리: '표준 형식 부서명-번호(YYYY.MM.DD.)', 결과: `정리 ${docFixed}건 / 이미 표준·상태값 ${docKept}건 / 공문번호·메모 분리 ${docSplit}건 / 해석 불가 ${docBad}건(확인 필요 표시)` });
+  console.log(`공문번호: 정리 ${docFixed} / 이미 표준·상태값 ${docKept} / 분리 ${docSplit} / 해석 불가 ${docBad}`);
+
+  // 심의승인번호 칸의 메모 → 비고 이동, 승인번호 비움, 확인 필요 표시 (2026.12.11. 결정, B-2019-2)
+  //   결정된 과제만 처리. 그 밖의 칸 메모(B-2023-8·9 "보건복지부 연구심의" 등)는 기존대로 원문 유지
+  const REVIEW_NO_TO_REMARK = new Set(['B-2019-2']);
+  for (const [id, d] of projects) {
+    const no = getPath(d, 'review.no');
+    if (!REVIEW_NO_TO_REMARK.has(id)) continue;
+    if (typeof no !== 'string' || !no.trim() || normalizeReviewNo(no) || ['X', 'x', '-', '해당없음'].includes(no.trim())) continue;
+    remark(id, 'review.no', no);
+    setPath(d, 'review.no', '');
+    flag(id, 'review.no', `심의승인번호 칸 메모 "${no.slice(0, 30)}" → 비고 이동, 승인번호 확인 필요`);
+    note(id, `심의승인번호 칸 메모 → 비고 이동: "${no}"`);
+    checks.push({ 구분: '심의승인번호 칸 메모', 대상: id, 시트: '-', 행: 'review.no', 내용: `"${no}"`, 조치: '비고 이동, 승인번호 비움, 확인 필요 표시' });
+  }
 
   // 적용 규정 판별 ↔ 엑셀 표기 비교
   const meetingDates = committee.research.meetings.map((m) => m.date);
@@ -669,6 +714,7 @@ async function main() {
     if (ex) d.excelRegimeLabel = ex;
     d.legacyNote = (legacyNotes.get(id) ?? []).join('\n');
     if (reviewFlags.has(id)) d.reviewFlags = reviewFlags.get(id);
+    if (remarks.has(id)) d.remarks = remarks.get(id);
     summary.push({
       관리번호: id, 유형: d.type, 연구과제명: d.title, 연구기간: d.periodFinal ?? d.periodInitial ?? '', 연구종료일: d.endDate ?? '',
       심의승인번호: getPath(d, 'review.no') ?? '', 판별규정: regimeResultLabel(reg),

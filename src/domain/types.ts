@@ -24,10 +24,28 @@ export type ProjectInput = {
     resultDoc?: string;
     evaluators?: Evaluator[];
   };
-  finalReport?: { status?: string; docNo?: string; submittedAt?: string; delayRequested?: string };
+  /** delayDocNo: 최종보고서 제출 지연(연기) 신청 기록물번호 (2026.12.11. 추가) */
+  finalReport?: { status?: string; docNo?: string; submittedAt?: string; delayRequested?: string; delayDocNo?: string };
   publication?: { homepageRegisteredAt?: string };
   checklist?: string;
+  /** 확인 필요 표시 (이관 시 해석 불가·상이 값). 확인 후 앱에서 해제 */
+  reviewFlags?: ReviewFlag[];
+  /** 항목별 비고 { 항목 경로: 비고 } — 칸에 섞여 있던 메모 분리분 등 */
+  remarks?: Record<string, string>;
 };
+
+export type ReviewFlag = { field: string; message: string };
+
+/** 항목 경로 → 화면 이름 (확인 필요·비고 표시용) */
+export const FIELD_LABELS: Record<string, string> = {
+  'review.no': '심의승인번호', 'contract.notice': '계약공람', 'contract.noticeDocNo': '계약공람 기록물번호',
+  'contract.method': '계약방식', 'reports.kickoff': '착수보고', 'reports.interim': '중간보고', 'reports.final': '종료보고',
+  'change.basis': '변경 근거', 'evaluation.resultDoc': '연구과제 평가결과서', 'finalReport.status': '최종보고서',
+  'finalReport.docNo': '최종보고서 제출 공문번호', 'finalReport.delayDocNo': '최종보고서 제출 지연 신청 기록물번호',
+  'publication.homepageRegisteredAt': '홈페이지 등록일', checklist: '연구 추진과정 점검', alio: '알리오 공시',
+  'alio.basis': '알리오 공시 근거', id: '관리번호',
+};
+export const fieldLabel = (f: string) => FIELD_LABELS[f] ?? f;
 
 /* ---------- 근거 기록 (projects/{id}/files) ---------- */
 

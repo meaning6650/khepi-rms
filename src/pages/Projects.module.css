@@ -42,3 +42,6 @@
 .recDoc { font-variant-numeric: tabular-nums; }
 .recName { color: var(--ink); word-break: break-all; }
 .recBy { color: var(--muted); font-size: 12px; white-space: nowrap; }
+.flagList { margin: 6px 0 0; padding-left: 18px; }
+.flagList li { margin: 2px 0; }
+.flagList b { margin-right: 6px; }

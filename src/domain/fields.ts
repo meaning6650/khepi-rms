@@ -346,7 +346,7 @@ export function reviewNoDisplay(no: string | null | undefined): string {
 export const DOC_NO_EXAMPLE = '건강증진연구소-1450(2026.10.10.)';
 
 /** 공문번호 칸에 그대로 두는 상태값 (O·X·해당없음 등) */
-const DOC_STATUS_VALUES = new Set(['o', 'x', '○', '해당없음', '해당 없음', '-', '진행중', '진행 중', '미실시', '미제출']);
+const DOC_STATUS_VALUES = new Set(['o', 'x', '○', '해당없음', '해당 없음', '-', '진행중', '진행 중', '미실시', '미제출', '메모보고']); // 메모보고: 정상 상태값 (2026.12.11. 결정)
 
 export type DocNoResult =
   | { status: 'ok'; value: string; kind: 'doc' | 'date' | 'status' | 'multi' }
@@ -394,4 +394,29 @@ export function normalizeDocNo(raw: string | null | undefined): DocNoResult | { 
     return { status: 'ok', value: rs.map((r) => r.value).join(', '), kind: 'multi' };
   }
   return normalizeOneDoc(input);
+}
+
+/**
+ * 공문번호 + 메모 혼합 값 분리 (이관용, 2026.12.11. 결정)
+ * "금연정책팀-1336(2024.12.20.) 메모보고" → { doc: "금연정책팀-1336(2024.12.20.)", remark: "메모보고" }
+ * 표준 공문번호가 하나도 없으면 null
+ */
+export function splitDocAndRemark(raw: string): { doc: string; remark: string } | null {
+  const docs: string[] = [];
+  const rest: string[] = [];
+  // 공백으로 나뉜 공문번호 조각(부서명-번호 + 시행일)을 다시 묶어 판단
+  const joined = raw.trim().replace(/\s*\(\s*/g, '(').replace(/\s*\)/g, ')');
+  const re = /([가-힣A-Za-z&·]+\s*-\s*\d+\s*호?\s*(?:\(\s*[^)]*\)|\s\d{8}|\s\d{2,4}[.\-/]\d{1,2}[.\-/]\d{1,2}\.?)\s*호?)/g;
+  let last = 0;
+  for (const m of joined.matchAll(re)) {
+    const r = normalizeDocNo(m[1]);
+    if (r.status === 'ok' && (r.kind === 'doc' || r.kind === 'multi')) {
+      docs.push(r.value);
+      rest.push(joined.slice(last, m.index));
+      last = (m.index ?? 0) + m[0].length;
+    }
+  }
+  rest.push(joined.slice(last));
+  if (!docs.length) return null;
+  return { doc: docs.join(', '), remark: rest.join(' ').replace(/\s+/g, ' ').trim() };
 }

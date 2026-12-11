@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { checkReviewNoVsYm, formatDate, parsePeriod, reviewNoDisplay, todayISO } from '../domain/fields';
 import { computeStages } from '../domain/stages';
-import type { ProjectInput } from '../domain/types';
+import { fieldLabel, type ProjectInput } from '../domain/types';
 import { Link, useParams } from 'react-router-dom';
 import s from './Projects.module.css';
 import {
@@ -28,6 +28,8 @@ export function Projects() {
   const [seg, setSeg] = useState<'과제별' | '진행현황'>('과제별');
   const [q, setQ] = useState('');
   const [type, setType] = useState<ProjectType | 'ALL'>('ALL');
+  const [onlyFlag, setOnlyFlag] = useState(false);
+  const flagCount = PROJECTS.filter((p) => p.reviewFlags?.length).length;
 
   const counts = useMemo(() => {
     const c = { ALL: PROJECTS.length, A: 0, B: 0, C: 0 };
@@ -37,6 +39,7 @@ export function Projects() {
 
   const list = PROJECTS.filter((p) => (type === 'ALL' || p.type === type))
     .filter((p) => !q || [p.id, p.title, p.pi, p.dept].some((v) => v.includes(q)))
+    .filter((p) => !onlyFlag || !!p.reviewFlags?.length)
     .filter((p) => seg === '과제별' || (p.nextTone && p.nextTone !== 'done'));
   if (seg === '진행현황') list.sort((a, b) => (a.nextDue ?? '9').localeCompare(b.nextDue ?? '9'));
 
@@ -58,6 +61,9 @@ export function Projects() {
                 {t === 'ALL' ? '전체' : TYPE_SHORT[t]} <span className={ui.chipCount}>{counts[t]}</span>
               </button>
             ))}
+            <button className={ui.chip} aria-pressed={onlyFlag} onClick={() => setOnlyFlag((v) => !v)} title="이관 시 해석 불가·상이 값이 있는 과제만 보기">
+              확인 필요 <span className={ui.chipCount}>{flagCount}</span>
+            </button>
           </div>
         </div>
         <div className={s.list}>
@@ -65,6 +71,7 @@ export function Projects() {
             <Link key={p.id} to={`/projects/${p.id}`} className={`${s.item} ${p.id === current.id ? s.sel : ''}`}>
               <div className={s.itemTop}>
                 <span className={s.pid} style={{ color: TYPE_COLOR[p.type] }}>{p.id}</span>
+                {!!p.reviewFlags?.length && <Badge tone="conditional">확인 필요 {p.reviewFlags.length}</Badge>}
                 {seg === '진행현황' && p.nextStatus
                   ? <Badge tone={p.nextTone === 'over' ? 'over' : p.nextTone === 'late' ? 'late' : 'neutral'}>{p.nextStatus}</Badge>
                   : <span style={{ fontSize: 12, color: 'var(--muted)' }}>{TYPE_LABEL[p.type]}</span>}
@@ -134,6 +141,7 @@ function Detail({ p }: { p: DummyProject }) {
           <span className={s.idBadge} style={{ background: TYPE_COLOR[p.type] }}>{p.id}</span>
           <Badge tone="neutral">{TYPE_LABEL[p.type]}</Badge>
           {reg ? <Badge tone="done">{reg.label}</Badge> : <Badge tone="conditional">{result.status === 'pre' ? '규정 시행 전' : result.status === 'excluded' ? '판별 제외' : '판별 불가'}</Badge>}
+          {!!p.reviewFlags?.length && <Badge tone="over">확인 필요 {p.reviewFlags.length}</Badge>}
         </div>
         <h1 className={s.h1}>{p.title}</h1>
         <div className={s.info}>
@@ -161,6 +169,14 @@ function Detail({ p }: { p: DummyProject }) {
         {mismatch && (
           <div className={`${ui.notice} ${s.warn}`}>
             {mismatch.text}
+          </div>
+        )}
+        {!!p.reviewFlags?.length && (
+          <div className={`${ui.notice} ${s.warn}`}>
+            <strong>확인 필요 {p.reviewFlags.length}건</strong> (이관 시 원문 유지 / 확인 후 수정)
+            <ul className={s.flagList}>
+              {p.reviewFlags.map((f, i) => <li key={i}><b>{fieldLabel(f.field)}</b> {f.message}</li>)}
+            </ul>
           </div>
         )}
         <div className={ui.tabs} role="tablist">
@@ -246,6 +262,10 @@ function ItemsTab({ p, form, setForm, result }: {
   const period = parsePeriod(form.periodFinal) ?? parsePeriod(form.periodInitial);
   const reviewWarn = checkReviewNoVsYm(form.reviewNo, form.reviewYm);
   const noticeNeedsDoc = form.notice === 'O' && !form.noticeDocNo.trim();
+  const [delay, setDelay] = useState(b ? 'X' : '');
+  const [delayDocNo, setDelayDocNo] = useState('');
+  /** 항목 비고 (이관 시 칸에서 분리한 메모 등) */
+  const rk = (f: string) => (p.remarks?.[f] ? `비고: ${p.remarks[f]}` : undefined);
   return (
     <>
       <Section title="기본정보" color="var(--silver)">
@@ -259,7 +279,7 @@ function ItemsTab({ p, form, setForm, result }: {
       </Section>
       <Section title="심의" color="var(--green)">
         <Field label="심의명"><Select options={['심의O', '심의X']} value={form.reviewName} onChange={(e) => set('reviewName')(e.target.value)} /></Field>
-        <Field label="심의승인번호" hint={reviewNoDisplay(form.reviewNo) === '심의 미실시' ? '심의 미실시 (원문 "X")' : 'YYMM-NN 형식'}><TextInput value={form.reviewNo} onChange={(e) => set('reviewNo')(e.target.value)} placeholder="(작성 필요) 예: 2503-04" /></Field>
+        <Field label="심의승인번호" hint={rk('review.no') ?? reviewNoDisplay(form.reviewNo) === '심의 미실시' ? '심의 미실시 (원문 "X")' : 'YYMM-NN 형식'}><TextInput value={form.reviewNo} onChange={(e) => set('reviewNo')(e.target.value)} placeholder="(작성 필요) 예: 2503-04" /></Field>
         <Field label="심의 개최연월">
           <AutoField kind="ym" value={form.reviewYm} onValue={set('reviewYm')} placeholder="(작성 필요) 예: 202503" />
           {reviewWarn && <div className={ui.fieldWarn}>{reviewWarn}</div>}
@@ -276,11 +296,11 @@ function ItemsTab({ p, form, setForm, result }: {
         )}
       </Section>
       <Section title="진행" color="var(--black)">
-        <Field label="착수보고"><DocCell initial={b ? '건강증진연구소-512(2025.04.30.)' : ''} /></Field>
-        <Field label="중간보고"><DocCell initial="" /></Field>
+        <Field label="착수보고" hint={rk('reports.kickoff')}><DocCell initial={b ? '건강증진연구소-512(2025.04.30.)' : ''} /></Field>
+        <Field label="중간보고" hint={rk('reports.interim')}><DocCell initial="" /></Field>
         <Field label="연구과제 변경/통보"><OXSelect /></Field>
         <Field label="변경 근거"><DocCell initial="" /></Field>
-        <Field label="종료보고"><DocCell initial={b ? '건강증진연구소-1302(2025.11.04.)' : ''} /></Field>
+        <Field label="종료보고" hint={rk('reports.final')}><DocCell initial={b ? '건강증진연구소-1302(2025.11.04.)' : ''} /></Field>
       </Section>
       <Section title="평가·결과물" color="var(--orange)">
         <Field label="평가일"><DateCell initial={b ? '2025.10.28.' : ''} /></Field>
@@ -288,7 +308,11 @@ function ItemsTab({ p, form, setForm, result }: {
         <Field label="평균점수" auto><TextInput readOnly value={b ? '81.3' : ''} /></Field>
         <Field label="연구과제 평가결과서"><DocCell initial={b ? '건강증진연구소-1204(2025.12.03.)' : ''} /></Field>
         <Field label="최종보고서"><OXSelect defaultValue={b ? 'O' : ''} /></Field>
-        <Field label="최종보고서 제출 지연 신청"><OXSelect defaultValue={b ? 'X' : ''} /></Field>
+        <Field label="최종보고서 제출 지연 신청"><OXSelect value={delay} onChange={(e) => setDelay(e.target.value)} /></Field>
+        <Field label="지연 신청 기록물번호">
+          <AutoField kind="doc" value={delayDocNo} onValue={setDelayDocNo} />
+          {delay === 'O' && !delayDocNo.trim() && <div className={ui.fieldNeed}>(작성 필요) 지연 신청 O / 기록물번호 미입력</div>}
+        </Field>
         <Field label="최종보고서 제출 공문번호"><DocCell initial={b ? '건강증진연구소-188(2026.02.20.)' : ''} /></Field>
         <Field label="최종보고서 제출일"><DateCell initial={b ? '2026.02.20.' : ''} /></Field>
         <Field label="평가의견 반영 여부"><TextArea placeholder={P.text} /></Field>
