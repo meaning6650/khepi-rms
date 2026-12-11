@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Badge, Button, Table, ui, useToast } from '../components';
 import { useAuth } from '../app/auth';
+import { formatDateTime } from '../domain/fields';
 import {
   countExisting, importMigration, parseMigrationFile, summarize, type MigrationFile, type MigrationSummary,
 } from '../data/importMigration';
@@ -49,7 +50,7 @@ export function AdminImport() {
     setBusy(true);
     try {
       const n = await importMigration(data, user.email, (d, t) => setProgress(`저장 중 ${d} / ${t}건`));
-      setDone(`저장 완료 ${n}건 (${new Date().toLocaleString('ko-KR')})`);
+      setDone(`저장 완료 ${n}건 (${formatDateTime(new Date())})`);
       toast(`이관 저장 완료 / ${n}건`);
     } catch (e) {
       const code = (e as { code?: string }).code;
@@ -84,7 +85,7 @@ export function AdminImport() {
                 { k: '불일치 기록(legacyNote)', v: `${sum.legacyNotes}건` },
                 { k: '확인 필요 표시', v: `${sum.reviewFlags.length}건` },
                 { k: '저장 문서 수', v: `${sum.totalWrites}건` },
-                { k: '파일 생성 일시', v: `${sum.generatedAt.replace('T', ' ').slice(0, 16)}${sum.draft ? ' / 초안' : ''}` },
+                { k: '파일 생성 일시', v: `${formatDateTime(sum.generatedAt)}${sum.draft ? ' / 초안' : ''}` },
               ]}
               rowKey={(r) => r.k}
               columns={[

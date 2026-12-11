@@ -32,6 +32,8 @@ export type ProjectInput = {
   reviewFlags?: ReviewFlag[];
   /** 항목별 비고 { 항목 경로: 비고 } — 칸에 섞여 있던 메모 분리분 등 */
   remarks?: Record<string, string>;
+  /** 외부 기관 문서로 인정한 공문번호 칸 경로 — 형식 검사 제외, 화면 "외부 기관 문서" 표시 (2026.12.11.) */
+  externalDocs?: string[];
 };
 
 export type ReviewFlag = { field: string; message: string };

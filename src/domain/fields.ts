@@ -101,6 +101,13 @@ export function formatDate(iso: string | null | undefined): string {
   return `${pad(y, 4)}.${pad(m)}.${pad(d)}.`;
 }
 
+/** 일시 표시 "2026.12.11. 14:24" (사용자 PC 시간대) */
+export function formatDateTime(d: Date | string): string {
+  const t = typeof d === 'string' ? new Date(d) : d;
+  if (Number.isNaN(t.getTime())) return String(d);
+  return `${formatDate(toISO(t.getFullYear(), t.getMonth() + 1, t.getDate()))} ${pad(t.getHours())}:${pad(t.getMinutes())}`;
+}
+
 /** 시행일 등 짧은 표기 "2025.8.11." */
 export function formatDateShort(iso: string): string {
   const [y, m, d] = splitISO(iso);

@@ -33,6 +33,10 @@ export type DummyProject = {
   reviewFlags?: ReviewFlag[];
   /** 항목별 비고 { 항목 경로: 비고 } */
   remarks?: Record<string, string>;
+  /** 외부 기관 문서로 인정한 공문번호 칸 (형식 검사 제외) */
+  externalDocs?: string[];
+  /** 견본 공문번호 값 { 항목 경로: 값 } */
+  docValues?: Record<string, string>;
 };
 
 export const PROJECTS: DummyProject[] = [
@@ -61,6 +65,7 @@ export const PROJECTS: DummyProject[] = [
     budget: 60000000, regime: 'R2025', regimeBasis: '연구종료일 2026.10.20. / 2025.8.11. 이후 종료 과제 해당',
     reviewNo: '2604-02', reviewYm: '2026.04.', reviewResult: '승인',
     nextStep: '종료보고', nextDue: '2026.10.20.', nextStatus: 'D-20', nextTone: 'late',
+    externalDocs: ['reports.kickoff'], docValues: { 'reports.kickoff': '다라연구소 공문 연구지원2026-0512' },
   },
   {
     id: 'A-2026-1', type: 'A', title: '국민건강증진종합계획 중점과제 모니터링 지표 분석', reviewName: '심의O',

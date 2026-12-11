@@ -7,6 +7,8 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue
   kind: EntryKind;
   value: string;
   onValue: (v: string) => void;
+  /** false: 형식 정리·경고 안 함 (외부 기관 문서 등 원문 그대로 인정한 칸) */
+  validate?: boolean;
 };
 
 const PH: Record<EntryKind, string> = {
@@ -18,7 +20,7 @@ const PH: Record<EntryKind, string> = {
  * 날짜·기간·연월·공문번호 입력칸 — 입력칸에서 벗어날 때 표준 형식으로 정리
  * 정리되면 토스트 "2025.04.07.로 입력", 없는 날짜·시작일>종료일은 원문 유지 + 경고
  */
-export function AutoField({ kind, value, onValue, placeholder, onBlur, ...rest }: Props) {
+export function AutoField({ kind, value, onValue, placeholder, onBlur, validate = true, ...rest }: Props) {
   const toast = useToast();
   const [warn, setWarn] = useState('');
   return (
@@ -30,6 +32,7 @@ export function AutoField({ kind, value, onValue, placeholder, onBlur, ...rest }
         value={value}
         onChange={(e) => { setWarn(''); onValue(e.target.value); }}
         onBlur={(e) => {
+          if (!validate) { onBlur?.(e); return; }
           const r = normalizeEntry(kind, e.target.value);
           if (r.status === 'invalid') setWarn(r.message);
           else {

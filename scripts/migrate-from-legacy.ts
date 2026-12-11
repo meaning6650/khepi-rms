@@ -642,10 +642,19 @@ async function main() {
     if (r.status === 'invalid') { docBad++; return { value: v, bad: r.message }; }
     return { value: v };
   };
+  // 외부 기관 문서로 인정 (2026.12.11. 결정): 원문 유지, 확인 필요 제외, 화면 "외부 기관 문서" 표시 (projects.externalDocs)
+  const EXTERNAL_DOCS: Record<string, string[]> = { 'B-2024-2': ['reports.kickoff', 'reports.interim'] };
+  let docExternal = 0;
   for (const [id, d] of projects) {
     for (const f of DOC_FIELDS) {
       const cur = getPath(d, f);
       const { value, bad } = fixDoc(cur);
+      if (bad && EXTERNAL_DOCS[id]?.includes(f)) {
+        docBad--; docExternal++;
+        d.externalDocs = [...((d.externalDocs as string[] | undefined) ?? []), f];
+        checks.push({ 구분: '외부 기관 문서', 대상: id, 시트: '-', 행: f, 내용: `"${String(cur).slice(0, 60)}"`, 조치: '원문 유지, 외부 기관 문서로 인정 (조치 없음)' });
+        continue;
+      }
       if (bad) {
         // 공문번호 + 메모 혼합 → 공문번호는 칸에, 나머지는 비고로 (2026.12.11. 결정)
         const sp = splitDocAndRemark(String(cur));
@@ -670,12 +679,12 @@ async function main() {
       else m.docNo = value as string;
     }
   }
-  sheetCounts.push({ 파일: '-', 시트: '(공문번호 정리)', 데이터행: docFixed + docKept + docBad, 처리: '표준 형식 부서명-번호(YYYY.MM.DD.)', 결과: `정리 ${docFixed}건 / 이미 표준·상태값 ${docKept}건 / 공문번호·메모 분리 ${docSplit}건 / 해석 불가 ${docBad}건(확인 필요 표시)` });
-  console.log(`공문번호: 정리 ${docFixed} / 이미 표준·상태값 ${docKept} / 분리 ${docSplit} / 해석 불가 ${docBad}`);
+  sheetCounts.push({ 파일: '-', 시트: '(공문번호 정리)', 데이터행: docFixed + docKept + docBad, 처리: '표준 형식 부서명-번호(YYYY.MM.DD.)', 결과: `정리 ${docFixed}건 / 이미 표준·상태값 ${docKept}건 / 공문번호·메모 분리 ${docSplit}건 / 외부 기관 문서 ${docExternal}건 / 해석 불가 ${docBad}건(확인 필요 표시)` });
+  console.log(`공문번호: 정리 ${docFixed} / 이미 표준·상태값 ${docKept} / 분리 ${docSplit} / 외부 기관 문서 ${docExternal} / 해석 불가 ${docBad}`);
 
   // 심의승인번호 칸의 메모 → 비고 이동, 승인번호 비움, 확인 필요 표시 (2026.12.11. 결정, B-2019-2)
-  //   결정된 과제만 처리. 그 밖의 칸 메모(B-2023-8·9 "보건복지부 연구심의" 등)는 기존대로 원문 유지
-  const REVIEW_NO_TO_REMARK = new Set(['B-2019-2']);
+  //   결정된 과제만 처리 (B-2023-8·9 "보건복지부 연구심의" 동일 처리, 2026.12.11. 결정)
+  const REVIEW_NO_TO_REMARK = new Set(['B-2019-2', 'B-2023-8', 'B-2023-9']);
   for (const [id, d] of projects) {
     const no = getPath(d, 'review.no');
     if (!REVIEW_NO_TO_REMARK.has(id)) continue;
@@ -809,13 +818,22 @@ async function main() {
     { 위원회: c === 'research' ? '연구심의위원회' : '기관생명윤리위원회', 구분: '심의 상세', 건수: committee[c].reviews.length },
   ]);
 
+  // 메모·안내 문구 안의 날짜도 표준 형식으로 ("2025-08-08" → "2025.08.08.", 2026.12.11.)
+  const stdText = (v: unknown) => (typeof v === 'string' ? v.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (m) => formatDate(m)) : v);
+  for (const d of projects.values()) {
+    if (d.legacyNote) d.legacyNote = stdText(d.legacyNote);
+    for (const f of (d.reviewFlags as { message: string }[] | undefined) ?? []) f.message = stdText(f.message) as string;
+  }
+  for (const rows of [checks, mismatches] as Record<string, unknown>[][]) for (const r of rows) for (const k of Object.keys(r)) r[k] = stdText(r[k]);
+  for (const r of summary) for (const k of Object.keys(r)) r[k] = stdText(r[k]);
+
   writeFileSync(join(out, '01_시트별_건수.csv'), csv(sheetCounts));
   writeFileSync(join(out, '02_불일치_목록.csv'), csv(mismatches, ['관리번호', '항목', '원장시트', '원장값', '비교시트', '비교값', '처리']));
   writeFileSync(join(out, '03_확인필요_목록.csv'), csv(checks, ['구분', '대상', '시트', '행', '내용', '조치']));
   writeFileSync(join(out, '04_과제_요약.csv'), csv(summary));
   writeFileSync(join(out, '05_심의위원회_요약.csv'), csv(cmtSummary));
   writeFileSync(join(out, 'migration-preview.json'), JSON.stringify({
-    generatedAt: new Date().toISOString(), baseDate: TODAY, draft: true,
+    generatedAt: new Date().toISOString(), baseDate: formatDate(TODAY), draft: true,
     projects: Object.fromEntries(projects),
     committees: Object.fromEntries((['research', 'irb'] as const).map((c) => [c, {
       members: [...committee[c].members.values()], meetings: committee[c].meetings.sort((a, b) => a.date.localeCompare(b.date)), reviews: committee[c].reviews,

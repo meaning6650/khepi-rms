@@ -234,9 +234,14 @@ function Detail({ p }: { p: DummyProject }) {
 }
 
 /** 공문번호 칸 (견본 화면용 자체 상태) — 표준 형식 부서명-번호(YYYY.MM.DD.) */
-function DocCell({ initial }: { initial: string }) {
+function DocCell({ initial, external }: { initial: string; external?: boolean }) {
   const [v, setV] = useState(initial);
-  return <AutoField kind="doc" value={v} onValue={setV} />;
+  return (
+    <>
+      <AutoField kind="doc" value={v} onValue={setV} validate={!external} />
+      {external && <div className={ui.fieldNeed} style={{ color: 'var(--muted)' }}>외부 기관 문서 (형식 검사 제외)</div>}
+    </>
+  );
 }
 
 /** 단일 날짜 칸 (견본 화면용 자체 상태) */
@@ -266,6 +271,9 @@ function ItemsTab({ p, form, setForm, result }: {
   const [delayDocNo, setDelayDocNo] = useState('');
   /** 항목 비고 (이관 시 칸에서 분리한 메모 등) */
   const rk = (f: string) => (p.remarks?.[f] ? `비고: ${p.remarks[f]}` : undefined);
+  /** 공문번호 칸 견본 값·외부 기관 문서 여부 */
+  const dv = (f: string, fallback: string) => p.docValues?.[f] ?? fallback;
+  const ext = (f: string) => !!p.externalDocs?.includes(f);
   return (
     <>
       <Section title="기본정보" color="var(--silver)">
@@ -296,8 +304,8 @@ function ItemsTab({ p, form, setForm, result }: {
         )}
       </Section>
       <Section title="진행" color="var(--black)">
-        <Field label="착수보고" hint={rk('reports.kickoff')}><DocCell initial={b ? '건강증진연구소-512(2025.04.30.)' : ''} /></Field>
-        <Field label="중간보고" hint={rk('reports.interim')}><DocCell initial="" /></Field>
+        <Field label="착수보고" hint={rk('reports.kickoff')}><DocCell initial={dv('reports.kickoff', b ? '건강증진연구소-512(2025.04.30.)' : '')} external={ext('reports.kickoff')} /></Field>
+        <Field label="중간보고" hint={rk('reports.interim')}><DocCell initial={dv('reports.interim', '')} external={ext('reports.interim')} /></Field>
         <Field label="연구과제 변경/통보"><OXSelect /></Field>
         <Field label="변경 근거"><DocCell initial="" /></Field>
         <Field label="종료보고" hint={rk('reports.final')}><DocCell initial={b ? '건강증진연구소-1302(2025.11.04.)' : ''} /></Field>
