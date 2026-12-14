@@ -13,10 +13,12 @@ type Props = {
   changeStatus?: string;
   current: { period: string; pi: string };
   isAdmin: boolean;
-  /** index = null → 추가, 숫자 → 해당 회차 수정 */
-  onSave: (index: number | null, c: ChangeRecord, effect: ChangeEffect) => void;
-  onRemove: (index: number) => void;
-  onStatus: (st: ChangeStatus) => void;
+  /** 편집 권한 (열람자는 읽기만) */
+  canEdit: boolean;
+  /** index = null → 추가, 숫자 → 해당 회차 수정 / 저장 성공 여부 반환 (실패 안내는 상위에서) */
+  onSave: (index: number | null, c: ChangeRecord, effect: ChangeEffect) => Promise<boolean>;
+  onRemove: (index: number) => Promise<boolean>;
+  onStatus: (st: ChangeStatus) => Promise<boolean>;
 };
 
 /**
@@ -24,20 +26,20 @@ type Props = {
  * 요약 카드 4개 → 회차 카드([수정]·[삭제: 관리자]) → 변경 추가·수정 입력 카드
  * 저장으로 바뀐 연구책임자·연구기간·기한 강조는 상단 과제 머리 카드에 표시 (2026.12.11.)
  */
-export function ChangesTab({ changes, changeStatus, current, isAdmin, onSave, onRemove, onStatus }: Props) {
+export function ChangesTab({ changes, changeStatus, current, isAdmin, canEdit, onSave, onRemove, onStatus }: Props) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<number | null>(null);
   const [msg, setMsg] = useState('');
   const sum = summarizeChanges(changes);
   const status = changeStatusOf(changes, changeStatus);
 
-  const save = (index: number | null) => (c: ChangeRecord) => {
+  const save = (index: number | null) => async (c: ChangeRecord) => {
     const e = changeEffect(c);
     const n = index === null ? changes.length + 1 : index + 1;
     const msgs = [index === null ? `${n}회 변경 저장` : `${n}회 변경 수정`];
     if (c.items.includes('period')) msgs.push(e.periodFinal ? `연구기간(최종) ${e.periodFinal} 반영 → 기한 재계산` : '변경 후 기간 형식 확인 필요 → 연구기간 미반영');
     if (e.pi) msgs.push(`연구책임자 ${e.pi} 반영`);
-    onSave(index, c, e);
+    if (!(await onSave(index, c, e))) return; // 실패 시 입력 카드 유지
     setMsg(msgs.join(' / '));
     setOpen(false);
     setEditing(null);
@@ -59,7 +61,7 @@ export function ChangesTab({ changes, changeStatus, current, isAdmin, onSave, on
           <h2 className={s.h2}>연구과제 변경 기록</h2>
           <span className={s.help}>심의: 위원회 심의 후 결과 통지 / 통보: 총괄책임자 승인 후 위원회 통보 (제22조)</span>
           <span className={s.grow} />
-          {!open && editing === null && <button className={s.btnPri} type="button" onClick={() => { setOpen(true); setMsg(''); }}>+ 변경 추가</button>}
+          {canEdit && !open && editing === null && <button className={s.btnPri} type="button" onClick={() => { setOpen(true); setMsg(''); }}>+ 변경 추가</button>}
         </div>
 
         {msg && <div className={s.toast} role="status">{msg}</div>}
@@ -69,9 +71,9 @@ export function ChangesTab({ changes, changeStatus, current, isAdmin, onSave, on
             <span>변경 기록 없음 / 상태</span>
             <span className={`${s.chip} ${status === '해당없음' ? s.chipNa : s.chipNone}`}>{status === '해당없음' ? '해당없음(변경 없음 확인)' : '미입력'}</span>
             <span className={s.grow} />
-            {status === '미입력'
-              ? <button className={s.btn} type="button" onClick={() => onStatus('해당없음')}>변경 없음 확인</button>
-              : <button className={s.btn} type="button" onClick={() => onStatus('미입력')}>미입력으로 되돌리기</button>}
+            {canEdit && (status === '미입력'
+              ? <button className={s.btn} type="button" onClick={() => void onStatus('해당없음')}>변경 없음 확인</button>
+              : <button className={s.btn} type="button" onClick={() => void onStatus('미입력')}>미입력으로 되돌리기</button>)}
           </div>
         )}
 
@@ -80,8 +82,8 @@ export function ChangesTab({ changes, changeStatus, current, isAdmin, onSave, on
         ) : (
           <RoundCard
             key={`${c.seq}-${i}`} c={c} n={i + 1} isAdmin={isAdmin}
-            onEdit={editing === null && !open ? () => { setEditing(i); setMsg(''); } : undefined}
-            onRemove={() => { onRemove(i); setMsg(`${i + 1}회 변경 기록 삭제`); }}
+            onEdit={canEdit && editing === null && !open ? () => { setEditing(i); setMsg(''); } : undefined}
+            onRemove={async () => { if (await onRemove(i)) setMsg(`${i + 1}회 변경 기록 삭제`); }}
           />
         )))}
 

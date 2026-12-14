@@ -12,7 +12,8 @@
     "test:rules": "firebase emulators:exec -c firebase.test.json --only firestore,storage --project demo-khepi-rms \"vitest run --config vitest.rules.config.ts\"",
     "emulators": "firebase emulators:start --only auth,firestore --project demo-khepi-rms",
     "deploy:rules": "firebase deploy --only firestore:rules",
-    "migrate:dry": "tsx scripts/migrate-from-legacy.ts"
+    "migrate:dry": "tsx scripts/migrate-from-legacy.ts",
+    "seed:emulator": "tsx scripts/seed-emulator.ts"
   },
   "dependencies": {
     "exceljs": "^4.4.0",

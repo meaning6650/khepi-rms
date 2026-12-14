@@ -1,8 +1,12 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../app/auth';
 import s from './Start.module.css';
 import { useToast } from '../components';
+import { useCommittee, useProjects, useResearchMeetingDates } from '../data/store';
+import { derive } from './projectDerive';
+import { memberStats } from './Committee';
+import { formatDateTime } from '../domain/fields';
 
 type DropProps = { target: string };
 
@@ -29,6 +33,18 @@ function DropZone({ target }: DropProps) {
 
 export function Start() {
   const isAdmin = useAuth().role === 'admin';
+  const { data: projects, loading } = useProjects();
+  const meetingDates = useResearchMeetingDates();
+  const research = useCommittee('research');
+  const irb = useCommittee('irb');
+  const st = useMemo(() => {
+    const ds = projects.map((p) => derive(p, meetingDates).sum);
+    const last = [...projects].filter((p) => p.updatedAt).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
+    return { total: projects.length, inProgress: ds.filter((d) => d.inProgress).length, overdue: ds.filter((d) => d.overdue && d.inProgress).length, last };
+  }, [projects, meetingDates]);
+  const ms = { research: memberStats(research.members), irb: memberStats(irb.members) };
+  const latestMeeting = [research.meetings[0]?.date, irb.meetings[0]?.date].filter(Boolean).sort().at(-1) ?? '-';
+  const n = (v: number) => (loading ? '-' : v);
   return (
     <div className={s.wrap}>
       <h1 className={s.title}>업무 선택</h1>
@@ -43,9 +59,9 @@ export function Start() {
             <span className={s.go} aria-hidden>→</span>
           </Link>
           <div className={s.stats}>
-            <div className={s.stat}><div className={s.statLabel}>전체 과제</div><div className={s.statNum}>7</div></div>
-            <div className={s.stat}><div className={s.statLabel}>진행 중</div><div className={s.statNum}>4</div></div>
-            <div className={s.stat}><div className={s.statLabel}>기한 경과</div><div className={`${s.statNum} ${s.alert}`}>1</div></div>
+            <div className={s.stat}><div className={s.statLabel}>전체 과제</div><div className={s.statNum}>{n(st.total)}</div></div>
+            <div className={s.stat}><div className={s.statLabel}>진행 중</div><div className={s.statNum}>{n(st.inProgress)}</div></div>
+            <div className={s.stat}><div className={s.statLabel}>기한 경과</div><div className={`${s.statNum} ${st.overdue ? s.alert : ''}`}>{n(st.overdue)}</div></div>
           </div>
           {isAdmin && <DropZone target="연구관리 현황" />}
         </section>
@@ -58,9 +74,9 @@ export function Start() {
             <span className={s.go} aria-hidden>→</span>
           </Link>
           <div className={s.stats}>
-            <div className={s.stat}><div className={s.statLabel}>현 위원</div><div className={s.statNum}>8</div></div>
-            <div className={s.stat}><div className={s.statLabel}>임기 만료 예정</div><div className={s.statNum}>2</div></div>
-            <div className={s.stat}><div className={s.statLabel}>최근 회의</div><div className={s.statNum} style={{ fontSize: 16, paddingTop: 5 }}>2026.09.15.</div></div>
+            <div className={s.stat}><div className={s.statLabel}>현 위원</div><div className={s.statNum}>{ms.research.current + ms.irb.current}</div></div>
+            <div className={s.stat}><div className={s.statLabel}>임기 만료 예정</div><div className={`${s.statNum} ${ms.research.soon + ms.irb.soon ? s.alert : ''}`}>{ms.research.soon + ms.irb.soon}</div></div>
+            <div className={s.stat}><div className={s.statLabel}>최근 회의</div><div className={s.statNum} style={{ fontSize: 16, paddingTop: 5 }}>{latestMeeting}</div></div>
           </div>
           {isAdmin && <DropZone target="심의위원회 현황" />}
         </section>
@@ -68,7 +84,7 @@ export function Start() {
 
       <div className={s.footer}>
         <span>최신 규정 반영 <b>연구관리규정 제221호 (2026.03.03.)</b> / 기한 산정 기준 제212호</span>
-        <span>마지막 수정 <b>2026.09.30. 14:20</b> 홍길동</span>
+        <span>마지막 수정 <b>{st.last?.updatedAt ? formatDateTime(String(st.last.updatedAt)) : '-'}</b> {st.last?.updatedBy ?? ''}{st.last ? ` (${st.last.id})` : ''}</span>
       </div>
       <div className={s.links}>
         <Link to="/regulations">규정 기준</Link>

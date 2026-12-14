@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestContext, type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { addDoc, collection, deleteDoc, doc, getDoc, setDoc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
 
 const PROJECT = 'demo-khepi-rms';
@@ -43,6 +43,7 @@ async function seed(membersPrivateEnabled = false) {
       admins: [USERS.admin], editors: [USERS.editor], viewers: [USERS.viewer], membersPrivateEnabled,
     });
     await setDoc(doc(db, 'projects/B-2025-3'), { type: 'B', title: '테스트 과제', changes: [{ seq: 1, kind: '통보' }, { seq: 2, kind: '심의' }] });
+    await setDoc(doc(db, 'committees/research/history/h1'), { field: '위원 소속', before: '', after: 'x', by: USERS.editor });
     await setDoc(doc(db, 'projects/B-2025-3/history/h1'), { field: 'title', before: '', after: '테스트 과제', by: USERS.editor });
     await setDoc(doc(db, 'projects/B-2025-3/files/f1'), { name: 'B-2025-3_계획서_20250310_계획서.pdf' });
     await setDoc(doc(db, 'committees/research/members/m1'), { nameMasked: '강○람' });
@@ -115,6 +116,13 @@ matrix('과제 projects', '읽기', only(...MEMBERS), (c) => getDoc(doc(c.firest
 matrix('과제 projects', '수정', only(...EDITORS), (c) => updateDoc(doc(c.firestore(), 'projects/B-2025-3'), { title: '수정' }));
 matrix('과제 projects', '신규 등록', only(...EDITORS), (c) => setDoc(doc(c.firestore(), 'projects/A-2026-9'), { type: 'A' }));
 matrix('과제 projects', '삭제', only('admin'), (c) => deleteDoc(doc(c.firestore(), 'projects/B-2025-3')));
+matrix('위원회 수정 이력 committees/history', '읽기', only(...MEMBERS), (c) => getDocs(collection(c.firestore(), 'committees/research/history')));
+matrix('위원회 수정 이력 committees/history', '추가(본인 이메일)', only(...EDITORS), (c, role) =>
+  addDoc(collection(c.firestore(), 'committees/research/history'), { field: '위원 소속', before: 'a', after: 'b', by: role === 'anonymous' ? '' : role === 'unverified' ? USERS.admin : USERS[role] }));
+matrix('위원회 수정 이력 committees/history', '추가(타인 이메일)', only(), (c) =>
+  addDoc(collection(c.firestore(), 'committees/research/history'), { field: '위원 소속', before: 'a', after: 'b', by: 'someone@khepi.or.kr' }));
+matrix('위원회 수정 이력 committees/history', '수정', only(), (c) => updateDoc(doc(c.firestore(), 'committees/research/history/h1'), { after: '변조' }));
+matrix('위원회 수정 이력 committees/history', '삭제', only(), (c) => deleteDoc(doc(c.firestore(), 'committees/research/history/h1')));
 matrix('변경 기록 changes', '회차 추가', only(...EDITORS), (c) => updateDoc(doc(c.firestore(), 'projects/B-2025-3'), {
   changes: [{ seq: 1, kind: '통보' }, { seq: 2, kind: '심의' }, { seq: 3, kind: '통보' }] }));
 matrix('변경 기록 changes', '회차 수정', only(...EDITORS), (c) => updateDoc(doc(c.firestore(), 'projects/B-2025-3'), {

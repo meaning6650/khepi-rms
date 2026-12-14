@@ -20,3 +20,9 @@
 .switch.on { background: var(--green); }
 .switch.on::after { left: 18px; }
 .expire { color: var(--red-text); font-weight: 600; }
+.muted { color: var(--muted); font-size: 12px; }
+.clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.terms { font-size: 13px; color: var(--muted); line-height: 1.6; padding-top: 10px; }
+.muted { color: var(--muted); font-size: 12px; }
+.clip { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.terms { font-size: 13px; color: var(--muted); line-height: 1.6; padding-top: 10px; }

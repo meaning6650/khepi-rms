@@ -4,7 +4,7 @@
  * - 저장 전: 형식 검사·건수 요약·기존 데이터 존재 확인
  * - 문서 ID 고정 (과제: 관리번호 / 위원: m001… / 회의: 개최일 / 심의: r0001…) → 다시 가져와도 중복 없음
  */
-import { collection, doc, getCountFromServer, writeBatch, type DocumentData } from 'firebase/firestore';
+import { collection, doc, getCountFromServer, getDocs, writeBatch, type DocumentData } from 'firebase/firestore';
 import { firebase } from './firebase';
 import { toISODate } from '../domain/fields';
 
@@ -69,6 +69,14 @@ export function summarize(f: MigrationFile): MigrationSummary {
     committees,
     totalWrites: list.length + cmCount + 2,
   };
+}
+
+/** 가져온 뒤 앱에서 고친 과제 (updatedAt ≠ importedAt) — 다시 가져오면 되돌아갈 과제 */
+export async function editedProjects(): Promise<{ count: number; lastAt: string; lastBy: string }> {
+  const snap = await getDocs(collection(firebase().db, 'projects'));
+  const edited = snap.docs.map((d) => d.data()).filter((d) => d.updatedAt && d.importedAt && d.updatedAt !== d.importedAt);
+  const last = edited.sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))[0];
+  return { count: edited.length, lastAt: String(last?.updatedAt ?? ''), lastBy: String(last?.updatedBy ?? '') };
 }
 
 /** 기존 데이터 건수 (과제·위원회) */

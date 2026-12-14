@@ -9,6 +9,8 @@ type Props = Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue
   onValue: (v: string) => void;
   /** false: 형식 정리·경고 안 함 (외부 기관 문서 등 원문 그대로 인정한 칸) */
   validate?: boolean;
+  /** 입력칸에서 벗어날 때 최종 값(정리된 값 또는 원문)으로 호출 — 즉시 저장용 */
+  onCommit?: (v: string) => void;
 };
 
 const PH: Record<EntryKind, string> = {
@@ -21,7 +23,7 @@ const PH: Record<EntryKind, string> = {
  * 날짜·기간·연월·공문번호 입력칸 — 입력칸에서 벗어날 때 표준 형식으로 정리
  * 정리되면 토스트 "2025.04.07.로 입력", 없는 날짜·시작일>종료일은 원문 유지 + 경고
  */
-export function AutoField({ kind, value, onValue, placeholder, onBlur, validate = true, ...rest }: Props) {
+export function AutoField({ kind, value, onValue, placeholder, onBlur, validate = true, onCommit, ...rest }: Props) {
   const toast = useToast();
   const [warn, setWarn] = useState('');
   return (
@@ -33,13 +35,16 @@ export function AutoField({ kind, value, onValue, placeholder, onBlur, validate 
         value={value}
         onChange={(e) => { setWarn(''); onValue(e.target.value); }}
         onBlur={(e) => {
-          if (!validate) { onBlur?.(e); return; }
+          if (!validate) { onCommit?.(e.target.value.trim()); onBlur?.(e); return; }
           const r = normalizeEntry(kind, e.target.value);
+          let final = e.target.value.trim();
           if (r.status === 'invalid') setWarn(r.message);
           else {
             setWarn('');
             if (r.status === 'ok' && r.changed) { onValue(r.value); toast(`${r.value}로 입력`); }
+            final = r.status === 'ok' ? r.value : '';
           }
+          onCommit?.(final);
           onBlur?.(e);
         }}
         aria-invalid={!!warn}

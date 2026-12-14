@@ -89,6 +89,12 @@ service cloud.firestore {
         allow read: if isMember();
         allow write: if isEditor();
       }
+      // 위원회 수정 이력: 추가만 (수정·삭제 금지), 작성자(by)는 본인 이메일(소문자) (2026.12.14.)
+      match /history/{historyId} {
+        allow read: if isMember();
+        allow create: if isEditor() && request.resource.data.by == email();
+        allow update, delete: if false;
+      }
       // 위원 실명·생년월일: 관리자만 읽기 / 정보보안 확인 전 쓰기 차단
       match /members_private/{memberId} {
         allow read: if isAdmin();
