@@ -57,6 +57,7 @@ export function Committee() {
   const [selMeeting, setSelMeeting] = useState<string | null>(null);
   const { role } = useAuth();
   const canEdit = role === 'admin' || role === 'editor';
+  const isAdmin = role === 'admin';
   const toast = useToast();
   const { members, meetings, reviews, loading, error } = useCommittee(cmt);
   const today = todayISO();
@@ -134,7 +135,7 @@ export function Committee() {
                 { key: 'note', header: '비고', render: (m) => noteText(m), width: 180 },
               ]}
             />
-            {member && <MemberPanel key={member.id} cmt={cmt} m={member} canEdit={canEdit} onClose={() => setSelMember(null)} />}
+            {member && <MemberPanel key={member.id} cmt={cmt} m={member} canEdit={canEdit} isAdmin={isAdmin} onClose={() => setSelMember(null)} />}
           </div>
         </>
       )}
@@ -155,7 +156,7 @@ export function Committee() {
               { key: 'doc', header: '공문번호', render: (m) => m.docNo || '-', width: 190 },
             ]}
           />
-          {meeting && <MeetingPanel key={meeting.id} cmt={cmt} m={meeting} canEdit={canEdit} onClose={() => setSelMeeting(null)} />}
+          {meeting && <MeetingPanel key={meeting.id} cmt={cmt} m={meeting} canEdit={canEdit} isAdmin={isAdmin} onClose={() => setSelMeeting(null)} />}
         </div>
       )}
 
@@ -241,7 +242,7 @@ function CSelect({ value, label, options, canEdit, onSave }: {
   );
 }
 
-function MemberPanel({ cmt, m, canEdit, onClose }: { cmt: Cmt; m: MemberDoc; canEdit: boolean; onClose: () => void }) {
+function MemberPanel({ cmt, m, canEdit, isAdmin, onClose }: { cmt: Cmt; m: MemberDoc; canEdit: boolean; isAdmin: boolean; onClose: () => void }) {
   const toast = useToast();
   const label = `위원 ${m.nameMasked || m.id}`;
   const save = useSaver(cmt, 'members', m.id, label);
@@ -273,20 +274,20 @@ function MemberPanel({ cmt, m, canEdit, onClose }: { cmt: Cmt; m: MemberDoc; can
       </div>
       {canEdit && (
         <div className={s.panelFoot}>
-          <Button
-            variant="ghost"
+          <AdminOnly isAdmin={isAdmin}><Button
+            variant="ghost" disabled={!isAdmin}
             onClick={async () => {
               if (!window.confirm(`${label} 삭제`)) return;
               try { await deleteCommitteeDoc(cmt, 'members', m.id, `${label} 삭제`, `${m.nameMasked ?? ''} / ${m.org ?? ''} / ${latest}`); onClose(); } catch (e) { toast(`삭제 실패 / ${errorText(e)}`); }
             }}
-          >위원 삭제</Button>
+          >위원 삭제</Button></AdminOnly>
         </div>
       )}
     </aside>
   );
 }
 
-function MeetingPanel({ cmt, m, canEdit, onClose }: { cmt: Cmt; m: MeetingDoc; canEdit: boolean; onClose: () => void }) {
+function MeetingPanel({ cmt, m, canEdit, isAdmin, onClose }: { cmt: Cmt; m: MeetingDoc; canEdit: boolean; isAdmin: boolean; onClose: () => void }) {
   const toast = useToast();
   const label = `회의 ${m.date || '(개최일 미입력)'}`;
   const save = useSaver(cmt, 'meetings', m.id, label);
@@ -318,13 +319,13 @@ function MeetingPanel({ cmt, m, canEdit, onClose }: { cmt: Cmt; m: MeetingDoc; c
       </div>
       {canEdit && (
         <div className={s.panelFoot}>
-          <Button
-            variant="ghost"
+          <AdminOnly isAdmin={isAdmin}><Button
+            variant="ghost" disabled={!isAdmin}
             onClick={async () => {
               if (!window.confirm(`${label} 삭제`)) return;
               try { await deleteCommitteeDoc(cmt, 'meetings', m.id, `${label} 삭제`, `${m.dateText || m.date || ''} / ${m.agendaTitles ?? ''}`); onClose(); } catch (e) { toast(`삭제 실패 / ${errorText(e)}`); }
             }}
-          >회의 삭제</Button>
+          >회의 삭제</Button></AdminOnly>
         </div>
       )}
     </aside>
@@ -381,4 +382,10 @@ function CommitteeHistory({ cmt }: { cmt: Cmt }) {
       ]}
     />
   );
+}
+
+/** 삭제는 관리자만 (편집자: 비활성 + 안내, 2026.12.21.) */
+function AdminOnly({ isAdmin, children }: { isAdmin: boolean; children: React.ReactNode }) {
+  if (isAdmin) return <>{children}</>;
+  return <span className={ui.tip} data-tip="삭제는 관리자만 가능" title="삭제는 관리자만 가능" aria-label="삭제는 관리자만 가능">{children}</span>;
 }

@@ -47,6 +47,7 @@ async function seed(membersPrivateEnabled = false) {
     await setDoc(doc(db, 'projects/B-2025-3/history/h1'), { field: 'title', before: '', after: '테스트 과제', by: USERS.editor });
     await setDoc(doc(db, 'projects/B-2025-3/files/f1'), { name: 'B-2025-3_계획서_20250310_계획서.pdf' });
     await setDoc(doc(db, 'committees/research/members/m1'), { nameMasked: '강○람' });
+    await setDoc(doc(db, 'committees/research/meetings/2026-09-15'), { date: '2026.09.15.' });
     await setDoc(doc(db, 'committees/research/members_private/m1'), { name: '강하람', birth: '680312' });
     await setDoc(doc(db, 'customFields/c1'), { label: '국회요구자료 제출 여부' });
     await uploadBytes(ref(c.storage(), 'projects/B-2025-3/B-2025-3_계획서_20250310_계획서.pdf'), new Uint8Array([1, 2, 3]));
@@ -150,6 +151,10 @@ matrix('심의위원회 members', '읽기', only(...MEMBERS), (c) => getDoc(doc(
 matrix('심의위원회 members', '수정', only(...EDITORS), (c) => updateDoc(doc(c.firestore(), 'committees/research/members/m1'), { org: '수정' }));
 matrix('심의위원회 meetings', '추가', only(...EDITORS), (c) =>
   addDoc(collection(c.firestore(), 'committees/irb/meetings'), { date: '2026-10-01' }));
+matrix('심의위원회 members', '추가', only(...EDITORS), (c) => addDoc(collection(c.firestore(), 'committees/research/members'), { nameMasked: '홍○동' }));
+matrix('심의위원회 members', '삭제', only('admin'), (c) => deleteDoc(doc(c.firestore(), 'committees/research/members/m1')));
+matrix('심의위원회 meetings', '수정', only(...EDITORS), (c) => updateDoc(doc(c.firestore(), 'committees/research/meetings/2026-09-15'), { mode: '서면' }));
+matrix('심의위원회 meetings', '삭제', only('admin'), (c) => deleteDoc(doc(c.firestore(), 'committees/research/meetings/2026-09-15')));
 
 matrix('위원 실명 members_private', '읽기', only('admin'), (c) => getDoc(doc(c.firestore(), 'committees/research/members_private/m1')));
 matrix('위원 실명 members_private', '쓰기 (정보보안 확인 전)', only(), (c) =>

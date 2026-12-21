@@ -77,13 +77,16 @@ service cloud.firestore {
       allow read: if isMember();
       allow write: if isEditor();
 
+      // 위원·회의 삭제는 관리자만 (2026.12.21., 과제·변경 회차 삭제와 같은 기준)
       match /members/{memberId} {
         allow read: if isMember();
-        allow write: if isEditor();
+        allow create, update: if isEditor();
+        allow delete: if isAdmin();
       }
       match /meetings/{meetingId} {
         allow read: if isMember();
-        allow write: if isEditor();
+        allow create, update: if isEditor();
+        allow delete: if isAdmin();
       }
       match /reviews/{reviewId} {
         allow read: if isMember();
