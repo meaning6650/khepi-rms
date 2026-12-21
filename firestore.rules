@@ -25,6 +25,10 @@ service cloud.firestore {
       return signedIn() && exists(/databases/$(database)/documents/config/access)
         && email() in access().admins;
     }
+    // 과제 문서의 옛 평가위원 목록(성명 포함, 이관 구조)은 관리자만 바꿈 (명단 분리 작업) — 편집자는 그대로 둔 채 다른 항목만 수정 (2026.12.21.)
+    function evaluatorsUnchanged() {
+      return request.resource.data.get('evaluation', {}).get('evaluators', null) == resource.data.get('evaluation', {}).get('evaluators', null);
+    }
     function changesNotReduced() {
       return request.resource.data.get('changes', []).size() >= resource.data.get('changes', []).size();
     }
@@ -56,7 +60,7 @@ service cloud.firestore {
       allow read: if isMember();
       allow create: if isEditor();
       // 변경 기록(changes) 회차 삭제는 관리자만: 편집자는 회차 수를 줄일 수 없음 (추가·수정은 가능, 2026.12.11.)
-      allow update: if isAdmin() || (isEditor() && changesNotReduced());
+      allow update: if isAdmin() || (isEditor() && changesNotReduced() && evaluatorsUnchanged());
       allow delete: if isAdmin();
 
       // 수정 이력: 추가만 (수정·삭제 금지), 작성자(by)는 본인 이메일(소문자)
@@ -64,6 +68,13 @@ service cloud.firestore {
         allow read: if isMember();
         allow create: if isEditor() && request.resource.data.by == email();
         allow update, delete: if false;
+      }
+
+      // 평가위원 소속·성명 (평가결과서 비밀유지): 관리자·편집자만 읽기·쓰기, 문서 삭제는 관리자 (2026.12.21.)
+      // 과제 문서에는 인원 수·점수·평균·등급만 저장, 열람자·담당자는 이 문서를 읽을 수 없음
+      match /private/{docId} {
+        allow read, create, update: if isEditor() && docId == 'evaluators';
+        allow delete: if isAdmin() && docId == 'evaluators';
       }
 
       // 근거 기록 { category, docNo, path, fileName, note, by, at, storagePath? }

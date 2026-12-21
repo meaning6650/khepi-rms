@@ -8,7 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import {
   assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestContext, type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
-import { addDoc, collection, deleteDoc, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
+import { addDoc, collection, deleteDoc, deleteField, doc, getDoc, getDocs, setDoc, updateDoc } from 'firebase/firestore';
 import { deleteObject, getBytes, ref, uploadBytes } from 'firebase/storage';
 
 const PROJECT = 'demo-khepi-rms';
@@ -42,7 +42,11 @@ async function seed(membersPrivateEnabled = false) {
     await setDoc(doc(db, 'config/access'), {
       admins: [USERS.admin], editors: [USERS.editor], viewers: [USERS.viewer], membersPrivateEnabled,
     });
-    await setDoc(doc(db, 'projects/B-2025-3'), { type: 'B', title: '테스트 과제', changes: [{ seq: 1, kind: '통보' }, { seq: 2, kind: '심의' }] });
+    await setDoc(doc(db, 'projects/B-2025-3'), {
+      type: 'B', title: '테스트 과제', changes: [{ seq: 1, kind: '통보' }, { seq: 2, kind: '심의' }],
+      evaluation: { evaluators: [{ name: '연세대 김희진', score: 82 }], evaluatorCount: 1, scores: [82], average: 82 },
+    });
+    await setDoc(doc(db, 'projects/B-2025-3/private/evaluators'), { list: [{ org: '연세대', name: '김희진' }] });
     await setDoc(doc(db, 'committees/research/history/h1'), { field: '위원 소속', before: '', after: 'x', by: USERS.editor });
     await setDoc(doc(db, 'projects/B-2025-3/history/h1'), { field: 'title', before: '', after: '테스트 과제', by: USERS.editor });
     await setDoc(doc(db, 'projects/B-2025-3/files/f1'), { name: 'B-2025-3_계획서_20250310_계획서.pdf' });
@@ -124,6 +128,21 @@ matrix('위원회 수정 이력 committees/history', '추가(타인 이메일)',
   addDoc(collection(c.firestore(), 'committees/research/history'), { field: '위원 소속', before: 'a', after: 'b', by: 'someone@khepi.or.kr' }));
 matrix('위원회 수정 이력 committees/history', '수정', only(), (c) => updateDoc(doc(c.firestore(), 'committees/research/history/h1'), { after: '변조' }));
 matrix('위원회 수정 이력 committees/history', '삭제', only(), (c) => deleteDoc(doc(c.firestore(), 'committees/research/history/h1')));
+matrix('평가위원 명단 private/evaluators', '읽기', only(...EDITORS), (c) => getDoc(doc(c.firestore(), 'projects/B-2025-3/private/evaluators')));
+matrix('평가위원 명단 private/evaluators', '수정', only(...EDITORS), (c) =>
+  setDoc(doc(c.firestore(), 'projects/B-2025-3/private/evaluators'), { list: [{ org: '연세대', name: '김희진' }, { org: '', name: '홍길동' }] }));
+matrix('평가위원 명단 private/evaluators', '새 과제에 작성', only(...EDITORS), (c) =>
+  setDoc(doc(c.firestore(), 'projects/A-2026-1/private/evaluators'), { list: [{ org: '', name: '홍길동' }] }));
+matrix('평가위원 명단 private/evaluators', '삭제', only('admin'), (c) => deleteDoc(doc(c.firestore(), 'projects/B-2025-3/private/evaluators')));
+matrix('평가위원 명단 private/evaluators', '다른 문서 이름 쓰기', only(), (c) =>
+  setDoc(doc(c.firestore(), 'projects/B-2025-3/private/other'), { x: 1 }));
+matrix('평가위원 명단 private/evaluators', '다른 문서 이름 읽기', only(), (c) => getDoc(doc(c.firestore(), 'projects/B-2025-3/private/other')));
+matrix('과제 옛 평가위원 목록(성명 포함)', '편집자 다른 항목 수정 (목록 그대로)', only(...EDITORS), (c) =>
+  updateDoc(doc(c.firestore(), 'projects/B-2025-3'), { 'evaluation.average': 80, 'evaluation.scores': [80] }));
+matrix('과제 옛 평가위원 목록(성명 포함)', '목록 변경·삭제 (명단 분리)', only('admin'), (c) =>
+  updateDoc(doc(c.firestore(), 'projects/B-2025-3'), { 'evaluation.evaluators': deleteField() }));
+matrix('과제 옛 평가위원 목록(성명 포함)', '목록에 성명 새로 쓰기', only('admin'), (c) =>
+  updateDoc(doc(c.firestore(), 'projects/B-2025-3'), { 'evaluation.evaluators': [{ name: '홍길동', score: 90 }] }));
 matrix('변경 기록 changes', '회차 추가', only(...EDITORS), (c) => updateDoc(doc(c.firestore(), 'projects/B-2025-3'), {
   changes: [{ seq: 1, kind: '통보' }, { seq: 2, kind: '심의' }, { seq: 3, kind: '통보' }] }));
 matrix('변경 기록 changes', '회차 수정', only(...EDITORS), (c) => updateDoc(doc(c.firestore(), 'projects/B-2025-3'), {
